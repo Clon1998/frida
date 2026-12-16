@@ -67,6 +67,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             app::clear_aws_cache,
             app::get_collection_state,
             app::save_collection_state,
+            app::get_drafts,
+            app::save_drafts,
             workspace::create_workspace,
             workspace::open_workspace,
             workspace::reload_workspace,

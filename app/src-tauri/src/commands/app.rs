@@ -1,7 +1,7 @@
 //! App-level commands: about info and local settings.
 
 use frida_core::AboutInfo;
-use frida_core::local_state::{AppSettings, CollectionState, Preferences};
+use frida_core::local_state::{AppSettings, CollectionState, Draft, Preferences};
 use tauri::State;
 
 use crate::error::{ApiError, ApiResult, ErrorCode, blocking};
@@ -139,4 +139,27 @@ pub fn save_collection_state(
     Ok(state
         .local
         .save_view_state(&collection_id, &collection_state)?)
+}
+
+/// Unsaved edits of a collection's open tabs, kept from the last session (PLAN.md M23).
+#[tauri::command]
+#[specta::specta]
+pub async fn get_drafts(
+    state: State<'_, AppState>,
+    collection_id: String,
+) -> ApiResult<Vec<Draft>> {
+    let local = state.local.clone();
+    blocking(move || Ok(local.load_drafts(&collection_id)?)).await
+}
+
+/// Replaces the unsaved edits of a collection's open tabs. Called shortly after every edit.
+#[tauri::command]
+#[specta::specta]
+pub async fn save_drafts(
+    state: State<'_, AppState>,
+    collection_id: String,
+    drafts: Vec<Draft>,
+) -> ApiResult<()> {
+    let local = state.local.clone();
+    blocking(move || Ok(local.save_drafts(&collection_id, &drafts)?)).await
 }

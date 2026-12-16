@@ -62,6 +62,10 @@ export const commands = {
 	/**  Open tabs and expanded folders of a collection, from local state. */
 	getCollectionState: (collectionId: string) => typedError<CollectionState, ApiError>(__TAURI_INVOKE("get_collection_state", { collectionId })),
 	saveCollectionState: (collectionId: string, collectionState: CollectionState) => typedError<null, ApiError>(__TAURI_INVOKE("save_collection_state", { collectionId, collectionState })),
+	/**  Unsaved edits of a collection's open tabs, kept from the last session (PLAN.md M23). */
+	getDrafts: (collectionId: string) => typedError<Draft_Serialize[], ApiError>(__TAURI_INVOKE("get_drafts", { collectionId })),
+	/**  Replaces the unsaved edits of a collection's open tabs. Called shortly after every edit. */
+	saveDrafts: (collectionId: string, drafts: Draft_Deserialize[]) => typedError<null, ApiError>(__TAURI_INVOKE("save_drafts", { collectionId, drafts })),
 	/**  Creates a new workspace in `dir` and opens it. */
 	createWorkspace: (dir: string, name: string) => typedError<WorkspaceOverview, ApiError>(__TAURI_INVOKE("create_workspace", { dir, name })),
 	/**  Opens the workspace in `dir` and remembers it in the recent list. */
@@ -814,6 +818,68 @@ export type CurlOptions = {
 	 */
 	includeSecrets: boolean,
 };
+
+/**
+ *  An open tab with unsaved edits (PLAN.md M23), kept in `state/{collectionId}.drafts.json` so
+ *  the edits survive closing the app, like Postman and Bruno do.
+ * 
+ *  Both versions are kept: `original` is the file as it was when editing started. If the file
+ *  on disk differs from it when the app starts again (git pull, another editor), the UI shows
+ *  the usual conflict banner instead of silently overwriting either side.
+ * 
+ *  `#[serde(tag = "kind")]` writes the variant as a field (`{"kind": "request", ...}`), the
+ *  same shape the UI's tab kinds use.
+ * 
+ *  Why `Box`: a Rust enum value is as large as its largest variant, stored inline (unlike Java,
+ *  where fields are references to heap objects). A `Request` is much larger than a `Folder`, so
+ *  clippy asks to put the documents on the heap; `Box<T>` is that pointer. Serde and the
+ *  generated TypeScript don't see it.
+ */
+export type Draft = Draft_Serialize | Draft_Deserialize;
+
+/**
+ *  An open tab with unsaved edits (PLAN.md M23), kept in `state/{collectionId}.drafts.json` so
+ *  the edits survive closing the app, like Postman and Bruno do.
+ * 
+ *  Both versions are kept: `original` is the file as it was when editing started. If the file
+ *  on disk differs from it when the app starts again (git pull, another editor), the UI shows
+ *  the usual conflict banner instead of silently overwriting either side.
+ * 
+ *  `#[serde(tag = "kind")]` writes the variant as a field (`{"kind": "request", ...}`), the
+ *  same shape the UI's tab kinds use.
+ * 
+ *  Why `Box`: a Rust enum value is as large as its largest variant, stored inline (unlike Java,
+ *  where fields are references to heap objects). A `Request` is much larger than a `Folder`, so
+ *  clippy asks to put the documents on the heap; `Box<T>` is that pointer. Serde and the
+ *  generated TypeScript don't see it.
+ */
+export type Draft_Deserialize = { kind: "request"; 
+/**  Collection-relative path of the request file. */
+path: string; original: Request_Deserialize; draft: Request_Deserialize } | { kind: "folder"; path: string; original: Folder_Deserialize; draft: Folder_Deserialize } | 
+/**  The collection's own settings (its tab has the path `""`). */
+({ kind: "collection"; original: Collection_Deserialize; draft: Collection_Deserialize }) & { path?: never };
+
+/**
+ *  An open tab with unsaved edits (PLAN.md M23), kept in `state/{collectionId}.drafts.json` so
+ *  the edits survive closing the app, like Postman and Bruno do.
+ * 
+ *  Both versions are kept: `original` is the file as it was when editing started. If the file
+ *  on disk differs from it when the app starts again (git pull, another editor), the UI shows
+ *  the usual conflict banner instead of silently overwriting either side.
+ * 
+ *  `#[serde(tag = "kind")]` writes the variant as a field (`{"kind": "request", ...}`), the
+ *  same shape the UI's tab kinds use.
+ * 
+ *  Why `Box`: a Rust enum value is as large as its largest variant, stored inline (unlike Java,
+ *  where fields are references to heap objects). A `Request` is much larger than a `Folder`, so
+ *  clippy asks to put the documents on the heap; `Box<T>` is that pointer. Serde and the
+ *  generated TypeScript don't see it.
+ */
+export type Draft_Serialize = { kind: "request"; 
+/**  Collection-relative path of the request file. */
+path: string; original: Request_Serialize; draft: Request_Serialize } | { kind: "folder"; path: string; original: Folder_Serialize; draft: Folder_Serialize } | 
+/**  The collection's own settings (its tab has the path `""`). */
+({ kind: "collection"; original: Collection_Serialize; draft: Collection_Serialize }) & { path?: never };
 
 /**  Which environments a command is about: the workspace's global ones or a collection's. */
 export type EnvScope = { kind: "global" } | { kind: "collection"; dir: string };

@@ -10,6 +10,7 @@ import {
   kindOf,
   type RequestTab,
   showsResponse,
+  unsavedDrafts,
   useTabs,
 } from "./tabs";
 
@@ -261,5 +262,70 @@ describe("response pane", () => {
 
     await useTabs.getState().send("/col", "get.yaml");
     expect(showsResponse(tab())).toBe(true);
+  });
+});
+
+describe("unsaved drafts across restarts", () => {
+  const ID = "c0ffee00-0000-4000-8000-000000000001";
+  let disk: FolderModel = folder;
+  let drafts: unknown[] = [];
+
+  beforeEach(() => {
+    disk = folder;
+    drafts = [];
+    useTabs.setState({ byCollection: {} });
+    mockIPC((cmd, args) => {
+      if (cmd === "read_folder") return disk;
+      if (cmd === "get_collection_state")
+        return { openTabs: ["orders"], activeTab: "orders", expandedFolders: [] };
+      if (cmd === "get_drafts") return drafts;
+      if (cmd === "save_drafts") drafts = (args as { drafts: unknown[] }).drafts;
+      return null;
+    });
+  });
+  afterEach(() => clearMocks());
+
+  const tab = () => useTabs.getState().byCollection["/col"]?.tabs[0] as FolderTab;
+  /** Edits the folder, then "restarts": the drafts are kept, the open tabs forgotten. */
+  const editAndRestart = async () => {
+    await useTabs.getState().restore("/col", ID);
+    useTabs.getState().updateDraft<FolderTab>("/col", "orders", (f) => ({ ...f, docs: "WIP" }));
+    drafts = unsavedDrafts(useTabs.getState().byCollection["/col"]?.tabs ?? []);
+    useTabs.setState({ byCollection: {} });
+  };
+
+  it("lists only tabs with unsaved edits", async () => {
+    await useTabs.getState().restore("/col", ID);
+    expect(unsavedDrafts(useTabs.getState().byCollection["/col"]?.tabs ?? [])).toEqual([]);
+    useTabs.getState().updateDraft<FolderTab>("/col", "orders", (f) => ({ ...f, docs: "WIP" }));
+    expect(unsavedDrafts(useTabs.getState().byCollection["/col"]?.tabs ?? [])).toMatchObject([
+      { kind: "folder", path: "orders", original: { docs: "" }, draft: { docs: "WIP" } },
+    ]);
+  });
+
+  it("brings the unsaved edits back", async () => {
+    await editAndRestart();
+    await useTabs.getState().restore("/col", ID);
+    expect(tab().draft.docs).toBe("WIP");
+    expect(tab().original.docs).toBe("");
+    expect(tab().conflict).toBeNull();
+    expect(isDirty(tab())).toBe(true);
+    expect(useTabs.getState().byCollection["/col"]?.restored).toBe(true);
+  });
+
+  it("shows a conflict when the file changed on disk in between", async () => {
+    await editAndRestart();
+    disk = { ...folder, docs: "Pulled from git" };
+    await useTabs.getState().restore("/col", ID);
+    expect(tab().draft.docs).toBe("WIP");
+    expect(tab().conflict?.docs).toBe("Pulled from git");
+  });
+
+  it("drops the draft when the file already has the same edits", async () => {
+    await editAndRestart();
+    disk = { ...folder, docs: "WIP" };
+    await useTabs.getState().restore("/col", ID);
+    expect(isDirty(tab())).toBe(false);
+    expect(tab().conflict).toBeNull();
   });
 });

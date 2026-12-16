@@ -26,7 +26,7 @@ import { Sidebar } from "@/components/sidebar/Sidebar";
 import { Button } from "@/components/ui/button";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { useEnvs } from "@/stores/envs";
-import { showsResponse, useTabs } from "@/stores/tabs";
+import { showsResponse, unsavedDrafts, useTabs } from "@/stores/tabs";
 import { useActiveCollection, useWorkspace } from "@/stores/workspace";
 import { RunnerView } from "@/components/runner/RunnerView";
 import { listenToRunProgress } from "@/stores/runner";
@@ -238,7 +238,10 @@ function useRestoreTabs() {
   }, [collection?.dir, collection?.id, restore]);
 }
 
-/** Saves open tabs and expanded folders to local state, shortly after they change. */
+/**
+ * Saves open tabs, expanded folders and unsaved edits (PLAN.md M23) to local state, shortly
+ * after they change, so they are back after a restart.
+ */
 function usePersistTabs() {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -249,12 +252,13 @@ function usePersistTabs() {
         const collections = useWorkspace.getState().workspace?.collections ?? [];
         for (const [dir, c] of Object.entries(useTabs.getState().byCollection)) {
           const id = collections.find((col) => col.dir === dir)?.id;
-          if (!id) continue;
+          if (!id || !c.restored) continue;
           void commands.saveCollectionState(id, {
             openTabs: c.tabs.map((t) => t.path),
             activeTab: c.active,
             expandedFolders: c.expanded,
           });
+          void commands.saveDrafts(id, unsavedDrafts(c.tabs));
         }
       }, 500);
     });

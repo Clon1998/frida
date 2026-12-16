@@ -1,5 +1,11 @@
 import { create } from "zustand";
-import { type ApiError, commands, type ResponseView } from "@/bindings";
+import {
+  type ApiError,
+  commands,
+  type Draft_Deserialize,
+  type Draft_Serialize,
+  type ResponseView,
+} from "@/bindings";
 import { showError, toApiError, unwrap } from "@/lib/api";
 import { type CollectionModel, type FolderModel, fromRust, type RequestModel } from "@/lib/model";
 import { isUnder } from "@/lib/tree";
@@ -94,7 +100,7 @@ export type Tab = DocumentTab | EnvironmentsTab | HistoryTab | RunnerTab | GitTa
 export type TabKind = Tab["kind"];
 type DocKind = DocumentTab["kind"];
 
-interface CollectionTabs {
+export interface CollectionTabs {
   tabs: Tab[];
   active: string | null;
   /** Folders expanded in the sidebar tree (persisted together with the tabs). */
@@ -105,6 +111,11 @@ interface CollectionTabs {
    * makes it a normal tab.
    */
   preview?: string | null;
+  /**
+   * The tabs saved in the last session were restored. Until then this collection's tab state
+   * must not be persisted: it would overwrite the saved tabs and unsaved drafts with nothing.
+   */
+  restored?: boolean;
 }
 
 interface TabsState {
@@ -209,6 +220,38 @@ export const tabTitle = (tab: Tab) => {
 
 function same(a: unknown, b: unknown) {
   return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/**
+ * The unsaved edits of open tabs, persisted so they survive closing the app (PLAN.md M23). The
+ * environment editor isn't included: its drafts can hold secret values.
+ */
+export function unsavedDrafts(tabs: Tab[]): Draft_Deserialize[] {
+  return tabs.filter(isDocument).flatMap((tab): Draft_Deserialize[] => {
+    if (!isDirty(tab)) return [];
+    switch (tab.kind) {
+      case "request":
+        return [{ kind: "request", path: tab.path, original: tab.original, draft: tab.draft }];
+      case "folder":
+        return [{ kind: "folder", path: tab.path, original: tab.original, draft: tab.draft }];
+      case "collection":
+        return [{ kind: "collection", original: tab.original, draft: tab.draft }];
+    }
+  });
+}
+
+/**
+ * Puts an unsaved draft from the last session into a tab just read from disk. If the file
+ * changed since the draft was made (git pull, another editor), the tab shows the conflict banner,
+ * the same as for a change while the app runs.
+ */
+function withSavedDraft(tab: DocumentTab, saved: Draft_Serialize): DocumentTab {
+  const disk = tab.original;
+  const original = fromRust(saved.original);
+  const draft = fromRust(saved.draft);
+  if (same(draft, disk)) return tab; // the file already has these edits
+  if (same(original, disk)) return { ...tab, draft } as DocumentTab;
+  return { ...tab, original, draft, conflict: disk } as DocumentTab;
 }
 
 /** Reads the document a tab shows from disk. */
@@ -484,14 +527,19 @@ export const useTabs = create<TabsState>((set, get) => {
       updateRequestTab(dir, path, (t) => ({ ...t, responseHidden: hidden })),
 
     restore: async (dir, collectionId) => {
-      if (get().byCollection[dir]) return; // already open in this session
+      if (get().byCollection[dir]?.restored) return; // already open in this session
       try {
-        const state = fromRust(await unwrap(commands.getCollectionState(collectionId)));
+        const [state, drafts] = await Promise.all([
+          unwrap(commands.getCollectionState(collectionId)).then(fromRust),
+          unwrap(commands.getDrafts(collectionId)),
+        ]);
         const tabs: Tab[] = [];
         for (const path of state.openTabs) {
-          // Files may have been deleted since; skip those quietly.
+          // Files may have been deleted since; skip those quietly (with their drafts).
           try {
-            tabs.push(await loadTab(dir, path));
+            const tab = await loadTab(dir, path);
+            const draft = drafts.find((d) => (d.path ?? "") === path && d.kind === tab.kind);
+            tabs.push(isDocument(tab) && draft ? withSavedDraft(tab, draft) : tab);
           } catch {
             // skip
           }
@@ -504,6 +552,7 @@ export const useTabs = create<TabsState>((set, get) => {
           active,
           expanded: state.expandedFolders,
           preview: null,
+          restored: true,
         }));
       } catch (e) {
         showError(e);
@@ -514,6 +563,7 @@ export const useTabs = create<TabsState>((set, get) => {
       setCollection(dir, (c) => {
         const rename = (p: string) => (isUnder(p, from) ? to + p.slice(from.length) : p);
         return {
+          ...c,
           tabs: c.tabs.map((t) => (isDocument(t) ? { ...t, path: rename(t.path) } : t)),
           active: c.active !== null ? rename(c.active) : null,
           expanded: c.expanded.map(rename),

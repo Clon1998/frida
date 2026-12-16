@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::error::{CoreError, Result};
+use crate::model::{Collection, Folder, Request};
 
 /// How many recently opened workspaces are remembered.
 pub const MAX_RECENT_WORKSPACES: usize = 10;
@@ -234,6 +235,41 @@ pub struct CollectionState {
     pub bypass_proxy: bool,
 }
 
+/// An open tab with unsaved edits (PLAN.md M23), kept in `state/{collectionId}.drafts.json` so
+/// the edits survive closing the app, like Postman and Bruno do.
+///
+/// Both versions are kept: `original` is the file as it was when editing started. If the file
+/// on disk differs from it when the app starts again (git pull, another editor), the UI shows
+/// the usual conflict banner instead of silently overwriting either side.
+///
+/// `#[serde(tag = "kind")]` writes the variant as a field (`{"kind": "request", ...}`), the
+/// same shape the UI's tab kinds use.
+///
+/// Why `Box`: a Rust enum value is as large as its largest variant, stored inline (unlike Java,
+/// where fields are references to heap objects). A `Request` is much larger than a `Folder`, so
+/// clippy asks to put the documents on the heap; `Box<T>` is that pointer. Serde and the
+/// generated TypeScript don't see it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Draft {
+    Request {
+        /// Collection-relative path of the request file.
+        path: String,
+        original: Box<Request>,
+        draft: Box<Request>,
+    },
+    Folder {
+        path: String,
+        original: Box<Folder>,
+        draft: Box<Folder>,
+    },
+    /// The collection's own settings (its tab has the path `""`).
+    Collection {
+        original: Box<Collection>,
+        draft: Box<Collection>,
+    },
+}
+
 /// Reads and writes the local state files below one base directory (the app data dir).
 #[derive(Debug, Clone)]
 pub struct LocalStore {
@@ -279,6 +315,40 @@ impl LocalStore {
                 ..view.clone()
             },
         )
+    }
+
+    /// The unsaved tab edits of a collection. A draft that can't be read (for example one
+    /// written by a newer version of Frida) is skipped, so it doesn't take the others with it.
+    pub fn load_drafts(&self, collection_id: &str) -> Result<Vec<Draft>> {
+        // Read as plain JSON values first, then convert one by one: deserializing straight into
+        // `Vec<Draft>` would fail as a whole on the first bad entry.
+        let values: Vec<serde_json::Value> = load_or_default(&self.drafts_path(collection_id)?);
+        Ok(values
+            .into_iter()
+            .filter_map(|value| {
+                serde_json::from_value(value)
+                    .inspect_err(|err| tracing::warn!(%err, "ignoring unreadable unsaved draft"))
+                    .ok()
+            })
+            .collect())
+    }
+
+    /// Replaces the unsaved tab edits of a collection. No drafts: the file is removed.
+    pub fn save_drafts(&self, collection_id: &str, drafts: &[Draft]) -> Result<()> {
+        let path = self.drafts_path(collection_id)?;
+        if !drafts.is_empty() {
+            return save_json(&path, &drafts);
+        }
+        match std::fs::remove_file(&path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(CoreError::io(&path, e)),
+            _ => Ok(()),
+        }
+    }
+
+    fn drafts_path(&self, collection_id: &str) -> Result<PathBuf> {
+        Ok(self
+            .collection_state_path(collection_id)?
+            .with_extension("drafts.json"))
     }
 
     fn collection_state_path(&self, collection_id: &str) -> Result<PathBuf> {
@@ -422,6 +492,61 @@ mod tests {
         };
         store.save_collection_state(id, &state).unwrap();
         assert_eq!(store.load_collection_state(id).unwrap(), state);
+    }
+
+    fn request(name: &str) -> Box<Request> {
+        serde_json::from_value(serde_json::json!({
+            "version": 1, "name": name, "seq": 1, "method": "GET", "url": "https://example.com"
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn drafts_round_trip_and_an_empty_list_removes_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = LocalStore::new(dir.path());
+        let id = "7f1c2e4a-0b5e-4a8e-9f1a-2c3d4e5f6a7b";
+        assert!(store.load_drafts(id).unwrap().is_empty());
+
+        let drafts = vec![Draft::Request {
+            path: "orders/get.yaml".into(),
+            original: request("Get order"),
+            draft: request("Get one order"),
+        }];
+        store.save_drafts(id, &drafts).unwrap();
+        assert_eq!(store.load_drafts(id).unwrap(), drafts);
+        let file = dir.path().join("state").join(format!("{id}.drafts.json"));
+        assert!(file.exists());
+        // Next to the tab state, not instead of it.
+        assert!(
+            store
+                .load_collection_state(id)
+                .unwrap()
+                .open_tabs
+                .is_empty()
+        );
+
+        store.save_drafts(id, &[]).unwrap();
+        assert!(!file.exists());
+        store.save_drafts(id, &[]).unwrap(); // nothing to remove: still fine
+    }
+
+    #[test]
+    fn an_unreadable_draft_does_not_lose_the_others() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = LocalStore::new(dir.path());
+        let id = "7f1c2e4a-0b5e-4a8e-9f1a-2c3d4e5f6a7b";
+        let good = Draft::Request {
+            path: "a.yaml".into(),
+            original: request("A"),
+            draft: request("A2"),
+        };
+        let file = dir.path().join("state").join(format!("{id}.drafts.json"));
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let json = serde_json::json!([{ "kind": "somethingNew" }, good]);
+        std::fs::write(&file, json.to_string()).unwrap();
+        assert_eq!(store.load_drafts(id).unwrap(), vec![good]);
+        assert!(store.load_drafts("../escape").is_err());
     }
 
     #[test]
