@@ -66,6 +66,8 @@ export const commands = {
 	getDrafts: (collectionId: string) => typedError<Draft_Serialize[], ApiError>(__TAURI_INVOKE("get_drafts", { collectionId })),
 	/**  Replaces the unsaved edits of a collection's open tabs. Called shortly after every edit. */
 	saveDrafts: (collectionId: string, drafts: Draft_Deserialize[]) => typedError<null, ApiError>(__TAURI_INVOKE("save_drafts", { collectionId, drafts })),
+	/**  Called by the UI once it has saved: ends the app. */
+	quitApp: () => __TAURI_INVOKE<void>("quit_app"),
 	/**  Creates a new workspace in `dir` and opens it. */
 	createWorkspace: (dir: string, name: string) => typedError<WorkspaceOverview, ApiError>(__TAURI_INVOKE("create_workspace", { dir, name })),
 	/**  Opens the workspace in `dir` and remembers it in the recent list. */
@@ -114,13 +116,16 @@ export const commands = {
 	setShowAllCollections: (on: boolean) => typedError<AppSettings, ApiError>(__TAURI_INVOKE("set_show_all_collections", { on })),
 	/**  Moves a collection to position `index` in the open workspace's list (`frida-workspace.yaml`). */
 	moveCollection: (dir: string, index: number) => typedError<WorkspaceOverview, ApiError>(__TAURI_INVOKE("move_collection", { dir, index })),
-	/**  What importing the OpenAPI spec at `file` would create (counts, base URL, warnings). */
-	previewOpenapi: (file: string, grouping: OpenApiGrouping) => typedError<ImportSummary, ApiError>(__TAURI_INVOKE("preview_openapi", { file, grouping })),
 	/**
-	 *  Imports the OpenAPI spec at `file` as a new collection, in `target` or by default in
-	 *  `<workspace>/collections/<title>`, and adds it to the workspace.
+	 *  What importing the OpenAPI spec at `source` (a file or an `http(s)://` URL) would create
+	 *  (counts, base URL, warnings).
 	 */
-	importOpenapi: (file: string, target: string | null, grouping: OpenApiGrouping) => typedError<CollectionImported, ApiError>(__TAURI_INVOKE("import_openapi", { file, target, grouping })),
+	previewOpenapi: (source: string, grouping: OpenApiGrouping) => typedError<ImportSummary, ApiError>(__TAURI_INVOKE("preview_openapi", { source, grouping })),
+	/**
+	 *  Imports the OpenAPI spec at `source` (a file or an `http(s)://` URL) as a new collection,
+	 *  in `target` or by default in `<workspace>/collections/<title>`, and adds it to the workspace.
+	 */
+	importOpenapi: (source: string, target: string | null, grouping: OpenApiGrouping) => typedError<CollectionImported, ApiError>(__TAURI_INVOKE("import_openapi", { source, target, grouping })),
 	gitInfo: (dir: string) => typedError<GitInfo, ApiError>(__TAURI_INVOKE("git_info", { dir })),
 	/**  `git init` in the collection folder. */
 	gitInit: (dir: string) => typedError<null, ApiError>(__TAURI_INVOKE("git_init", { dir })),
@@ -395,6 +400,7 @@ export const commands = {
 export const events = {
 	consoleLogged: makeEvent<ConsoleLogged_Deserialize>("console-logged"),
 	fsChanged: makeEvent<FsChanged>("fs-changed"),
+	quitRequested: makeEvent<QuitRequested>("quit-requested"),
 	runProgress: makeEvent<RunProgress_Deserialize>("run-progress"),
 	scriptLogged: makeEvent<ScriptLogged>("script-logged"),
 	updateProgress: makeEvent<UpdateProgress>("update-progress"),
@@ -1297,6 +1303,9 @@ export type ProxyPreferences = {
 	 */
 	bypass?: string,
 };
+
+/**  Emitted when the user closes the window or quits: the UI saves, then calls [`quit_app`]. */
+export type QuitRequested = Record<string, never>;
 
 export type Request = Request_Serialize | Request_Deserialize;
 

@@ -4,6 +4,7 @@
 mod commands;
 mod error;
 mod logging;
+mod quit;
 mod state;
 
 use frida_core::watch::FsWatcher;
@@ -69,6 +70,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             app::save_collection_state,
             app::get_drafts,
             app::save_drafts,
+            quit::quit_app,
             workspace::create_workspace,
             workspace::open_workspace,
             workspace::reload_workspace,
@@ -161,7 +163,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             ConsoleLogged,
             ScriptLogged,
             runner::RunProgress,
-            update::UpdateProgress
+            update::UpdateProgress,
+            quit::QuitRequested
         ])
 }
 
@@ -191,45 +194,60 @@ pub fn run() {
     #[cfg(debug_assertions)]
     export_bindings(&builder).expect("failed to export TypeScript bindings");
 
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(builder.invoke_handler())
-        .setup(move |app| {
-            builder.mount_events(app);
+    let app = tauri::Builder::default();
+    // On macOS, ⌘Q goes through the UI too (see `quit::menu`).
+    #[cfg(target_os = "macos")]
+    let app = app.menu(quit::menu);
+    app.on_menu_event(|app, event| {
+        if event.id() == quit::QUIT_MENU_ID {
+            quit::request_quit(app);
+        }
+    })
+    // Closing the window waits for the UI to save open tabs and unsaved edits (PLAN.md M23).
+    .on_window_event(|window, event| {
+        if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+            api.prevent_close();
+            quit::request_quit(window.app_handle());
+        }
+    })
+    .plugin(tauri_plugin_dialog::init())
+    .plugin(tauri_plugin_opener::init())
+    .plugin(tauri_plugin_updater::Builder::new().build())
+    .invoke_handler(builder.invoke_handler())
+    .setup(move |app| {
+        builder.mount_events(app);
 
-            let data_dir = app.path().app_data_dir()?;
-            let guard = logging::init(&data_dir.join("logs"))?;
-            // Keep the guard alive for the whole app lifetime (see `logging::init`).
-            app.manage(guard);
+        let data_dir = app.path().app_data_dir()?;
+        let guard = logging::init(&data_dir.join("logs"))?;
+        // Keep the guard alive for the whole app lifetime (see `logging::init`).
+        app.manage(guard);
 
-            let state = AppState::new(data_dir);
-            // The watcher calls back on its own thread. `AppHandle` is cheap to clone and
-            // safe to use from any thread, so the closure owns its own copy.
-            let handle = app.handle().clone();
-            let watcher = FsWatcher::new(move |paths| {
-                let paths = paths
-                    .iter()
-                    .map(|p| p.to_string_lossy().to_string())
-                    .collect();
-                if let Err(err) = (FsChanged { paths }).emit(&handle) {
-                    tracing::warn!(%err, "could not emit fs-changed event");
-                }
-            });
-            match watcher {
-                Ok(watcher) => {
-                    *state.watcher.lock().expect("watcher lock poisoned") = Some(watcher);
-                }
-                Err(err) => tracing::warn!(%err, "file watcher disabled"),
+        let state = AppState::new(data_dir);
+        // The watcher calls back on its own thread. `AppHandle` is cheap to clone and
+        // safe to use from any thread, so the closure owns its own copy.
+        let handle = app.handle().clone();
+        let watcher = FsWatcher::new(move |paths| {
+            let paths = paths
+                .iter()
+                .map(|p| p.to_string_lossy().to_string())
+                .collect();
+            if let Err(err) = (FsChanged { paths }).emit(&handle) {
+                tracing::warn!(%err, "could not emit fs-changed event");
             }
-            app.manage(state);
+        });
+        match watcher {
+            Ok(watcher) => {
+                *state.watcher.lock().expect("watcher lock poisoned") = Some(watcher);
+            }
+            Err(err) => tracing::warn!(%err, "file watcher disabled"),
+        }
+        app.manage(state);
 
-            tracing::info!(version = env!("CARGO_PKG_VERSION"), "Frida started");
-            Ok(())
-        })
-        .run(tauri::generate_context!())
-        .expect("error while running the Frida application");
+        tracing::info!(version = env!("CARGO_PKG_VERSION"), "Frida started");
+        Ok(())
+    })
+    .run(tauri::generate_context!())
+    .expect("error while running the Frida application");
 }
 
 #[cfg(test)]

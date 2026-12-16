@@ -8,6 +8,7 @@ import { FolderEditor } from "@/components/doc/FolderEditor";
 import { EnvironmentsEditor } from "@/components/env/EnvironmentsEditor";
 import { ConsolePanel } from "@/components/console/ConsolePanel";
 import { QuickOpen } from "./QuickOpen";
+import { FileDropImport } from "./FileDropImport";
 import { ArchiveImportDialog } from "./ArchiveImportDialog";
 import { CloseTabsDialog } from "./CloseTabsDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
@@ -27,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { useEnvs } from "@/stores/envs";
 import { showsResponse, unsavedDrafts, useTabs } from "@/stores/tabs";
+import { beforeQuit } from "@/lib/beforeQuit";
 import { useActiveCollection, useWorkspace } from "@/stores/workspace";
 import { RunnerView } from "@/components/runner/RunnerView";
 import { listenToRunProgress } from "@/stores/runner";
@@ -149,6 +151,7 @@ export function AppShell() {
       <AwsProfileDialog />
       <CloseTabsDialog />
       <ArchiveImportDialog />
+      <FileDropImport />
       <footer className="flex h-7 shrink-0 items-center gap-3 border-t px-3 text-xs text-muted-foreground">
         <span className="truncate">{collection ? collection.dir : "No collection"}</span>
         {collection && <GitStatusIndicator dir={collection.dir} />}
@@ -240,31 +243,39 @@ function useRestoreTabs() {
 
 /**
  * Saves open tabs, expanded folders and unsaved edits (PLAN.md M23) to local state, shortly
- * after they change, so they are back after a restart.
+ * after they change and once more when the app quits, so they are back after a restart.
  */
 function usePersistTabs() {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const unsubscribe = useTabs.subscribe((state, previous) => {
-      if (state.byCollection === previous.byCollection) return;
+    const persist = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => {
-        const collections = useWorkspace.getState().workspace?.collections ?? [];
-        for (const [dir, c] of Object.entries(useTabs.getState().byCollection)) {
-          const id = collections.find((col) => col.dir === dir)?.id;
-          if (!id || !c.restored) continue;
-          void commands.saveCollectionState(id, {
+      const collections = useWorkspace.getState().workspace?.collections ?? [];
+      const saves: Promise<unknown>[] = [];
+      for (const [dir, c] of Object.entries(useTabs.getState().byCollection)) {
+        const id = collections.find((col) => col.dir === dir)?.id;
+        if (!id || !c.restored) continue;
+        saves.push(
+          commands.saveCollectionState(id, {
             openTabs: c.tabs.map((t) => t.path),
             activeTab: c.active,
             expandedFolders: c.expanded,
-          });
-          void commands.saveDrafts(id, unsavedDrafts(c.tabs));
-        }
-      }, 500);
+          }),
+          commands.saveDrafts(id, unsavedDrafts(c.tabs)),
+        );
+      }
+      return Promise.all(saves);
+    };
+    const unsubscribe = useTabs.subscribe((state, previous) => {
+      if (state.byCollection === previous.byCollection) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => void persist(), 500);
     });
+    const unregister = beforeQuit(persist);
     return () => {
       clearTimeout(timer);
       unsubscribe();
+      unregister();
     };
   }, []);
 }
@@ -295,18 +306,51 @@ function useFileWatcher() {
 }
 
 /**
+ * Activates another tab of `dir`: `pick` gets the active tab's index and the number of tabs and
+ * returns the index to show. Out of range: nothing happens.
+ */
+function switchTab(dir: string, pick: (index: number, count: number) => number) {
+  const tabs = useTabs.getState();
+  const c = tabs.byCollection[dir];
+  if (!c || c.tabs.length === 0) return;
+  const index = c.tabs.findIndex((t) => t.path === c.active);
+  const target = c.tabs[pick(Math.max(index, 0), c.tabs.length)];
+  if (target) tabs.setActive(dir, target.path);
+}
+
+/**
  * App-wide shortcuts (PLAN.md §14, listed in `lib/shortcuts.ts`): Ctrl/Cmd+Enter sends,
  * +S saves, +W closes the tab, +T new request, +K quick open, +E environments, +J console,
- * +/ shortcut list, +, settings.
+ * +/ shortcut list, +, settings, +Shift+T reopens a closed tab, +1…9 picks a tab, and Ctrl+Tab
+ * (also on macOS) cycles through the tabs.
  */
 function useShortcuts() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const dir = useWorkspace.getState().activeCollectionDir;
+      // Ctrl+Tab / Ctrl+Shift+Tab: next / previous tab, on every OS (like browsers).
+      if (e.ctrlKey && !e.metaKey && !e.altKey && e.key === "Tab") {
+        e.preventDefault();
+        if (dir) switchTab(dir, (index, count) => (index + (e.shiftKey ? -1 : 1) + count) % count);
+        return;
+      }
       // Cmd on macOS (where Ctrl+E/K/T are text-editing keys), Ctrl elsewhere.
       const mod = isMac() ? e.metaKey : e.ctrlKey;
       if (!mod || e.altKey) return;
       const ui = useUi.getState();
-      const dir = useWorkspace.getState().activeCollectionDir;
+      // Shift changes `key` to upper case on some platforms but not others; compare lower case.
+      if (e.shiftKey && e.key.toLowerCase() === "t") {
+        e.preventDefault();
+        if (dir) void useTabs.getState().reopenClosed(dir);
+        return;
+      }
+      // Mod+1…8: that tab; Mod+9: the last one (like browsers).
+      if (!e.shiftKey && /^[1-9]$/.test(e.key)) {
+        e.preventDefault();
+        const n = Number(e.key);
+        if (dir) switchTab(dir, (_, count) => (n === 9 ? count - 1 : n - 1));
+        return;
+      }
       switch (e.key) {
         case "j":
           e.preventDefault();

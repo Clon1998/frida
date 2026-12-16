@@ -5,6 +5,8 @@ import { AppShell } from "@/components/workspace/AppShell";
 import { StartScreen } from "@/components/workspace/StartScreen";
 import { SettingsDialog } from "@/components/settings/SettingsDialog";
 import { UpdateDialog } from "@/components/update/UpdateDialog";
+import { commands, events } from "@/bindings";
+import { runBeforeQuit } from "@/lib/beforeQuit";
 import { applyAppearance, applyTheme } from "@/lib/theme";
 import { useUpdate } from "@/stores/update";
 import { useWorkspace } from "@/stores/workspace";
@@ -23,6 +25,16 @@ export default function App() {
   useEffect(() => {
     void start();
   }, [start]);
+  // Closing the window or quitting: save what must survive the restart first, then quit.
+  useEffect(() => {
+    const unlisten = events.quitRequested.listen(async () => {
+      await runBeforeQuit();
+      await commands.quitApp();
+    });
+    return () => {
+      void unlisten.then((stop) => stop());
+    };
+  }, []);
   // Rust decides whether the check is due (switched on, once a day, not in dev builds).
   useEffect(() => {
     void useUpdate.getState().checkOnStart();
