@@ -329,3 +329,57 @@ describe("unsaved drafts across restarts", () => {
     expect(tab().conflict).toBeNull();
   });
 });
+
+describe("reopening closed tabs", () => {
+  let disk: Record<string, FolderModel> = {};
+
+  beforeEach(() => {
+    disk = { orders: folder, users: { ...folder, name: "Users" } };
+    useTabs.setState({ byCollection: {} });
+    mockIPC((cmd, args) => {
+      if (cmd === "read_folder") {
+        const doc = disk[(args as { path: string }).path];
+        if (!doc) throw new Error("not found");
+        return doc;
+      }
+      return null;
+    });
+  });
+  afterEach(() => clearMocks());
+
+  const state = () => useTabs.getState().byCollection["/col"];
+  const tabAt = (path: string) => state()?.tabs.find((t) => t.path === path) as FolderTab;
+
+  it("brings back the last closed tab with its unsaved edits", async () => {
+    await useTabs.getState().openTab("/col", "orders");
+    await useTabs.getState().openTab("/col", "users");
+    useTabs.getState().updateDraft<FolderTab>("/col", "orders", (f) => ({ ...f, docs: "WIP" }));
+    useTabs.getState().closeTabs("/col", ["orders"]);
+    useTabs.getState().closeTab("/col", "users");
+    expect(state()?.tabs).toEqual([]);
+
+    await useTabs.getState().reopenClosed("/col");
+    expect(state()?.active).toBe("users");
+    await useTabs.getState().reopenClosed("/col");
+    expect(state()?.active).toBe("orders");
+    expect(tabAt("orders").draft.docs).toBe("WIP");
+    // Nothing left to reopen.
+    await useTabs.getState().reopenClosed("/col");
+    expect(state()?.tabs.map((t) => t.path)).toEqual(["users", "orders"]);
+  });
+
+  it("flags a conflict when the file changed after closing, and skips deleted files", async () => {
+    await useTabs.getState().openTab("/col", "orders");
+    await useTabs.getState().openTab("/col", "users");
+    useTabs.getState().updateDraft<FolderTab>("/col", "orders", (f) => ({ ...f, docs: "WIP" }));
+    useTabs.getState().closeTabs("/col", ["orders", "users"]);
+    delete disk.users;
+    disk.orders = { ...folder, docs: "Pulled" };
+
+    // "users" was closed last but is gone, so "orders" comes back.
+    await useTabs.getState().reopenClosed("/col");
+    expect(state()?.tabs.map((t) => t.path)).toEqual(["orders"]);
+    expect(tabAt("orders").draft.docs).toBe("WIP");
+    expect(tabAt("orders").conflict?.docs).toBe("Pulled");
+  });
+});

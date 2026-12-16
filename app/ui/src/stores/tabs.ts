@@ -116,7 +116,19 @@ export interface CollectionTabs {
    * must not be persisted: it would overwrite the saved tabs and unsaved drafts with nothing.
    */
   restored?: boolean;
+  /**
+   * Tabs closed by the user, most recent last, for "Reopen closed tab" (⌘⇧T). They keep their
+   * unsaved edits and response. Kept for the session only.
+   */
+  closed?: Tab[];
 }
+
+/** How many closed tabs "Reopen closed tab" remembers per collection. */
+const MAX_CLOSED = 20;
+
+/** `c.closed` plus the tabs just closed, newest last, capped at {@link MAX_CLOSED}. */
+const rememberClosed = (c: CollectionTabs, tabs: Tab[]) =>
+  [...(c.closed ?? []), ...tabs].slice(-MAX_CLOSED);
 
 interface TabsState {
   /** Tab sets by collection folder: each collection has its own tabs (PLAN.md §14). */
@@ -130,6 +142,11 @@ interface TabsState {
   /** Turns the preview tab at `path` into a normal tab. */
   pin: (dir: string, path: string) => void;
   closeTab: (dir: string, path: string) => void;
+  /**
+   * Opens the most recently closed tab again (⌘⇧T), with its unsaved edits. A file that changed
+   * on disk meanwhile is reloaded, or flagged as a conflict if the tab had edits.
+   */
+  reopenClosed: (dir: string) => Promise<void>;
   /** Closes several tabs at once (close others / to the right / saved / all). */
   closeTabs: (dir: string, paths: string[]) => void;
   /**
@@ -397,8 +414,37 @@ export const useTabs = create<TabsState>((set, get) => {
           active = tabs[Math.min(index, tabs.length - 1)]?.path ?? null;
         }
         const preview = c.preview === path ? null : (c.preview ?? null);
-        return { ...c, tabs, active, preview };
+        const closed = rememberClosed(c, c.tabs.slice(index, index + 1));
+        return { ...c, tabs, active, preview, closed };
       }),
+
+    reopenClosed: async (dir) => {
+      const c = tabsOf(dir);
+      const tab = c.closed?.at(-1);
+      if (!tab) return;
+      setCollection(dir, (c) => ({ ...c, closed: c.closed?.slice(0, -1) }));
+      if (findTab(dir, tab.path)) {
+        get().setActive(dir, tab.path);
+        return;
+      }
+      let reopened: Tab = tab;
+      if (isDocument(tab)) {
+        let disk: DocumentTab["draft"];
+        try {
+          disk = await readDoc(dir, tab.kind, tab.path);
+        } catch {
+          // Deleted (or broken) since: try the one closed before it.
+          return get().reopenClosed(dir);
+        }
+        let doc: DocumentTab = tab;
+        if (!same(disk, tab.original)) {
+          doc = isDirty(tab) ? ({ ...tab, conflict: disk } as DocumentTab) : withDoc(tab, disk);
+        }
+        // A send that was running when the tab closed finished without it.
+        reopened = doc.kind === "request" ? { ...doc, requestId: null, sentAt: undefined } : doc;
+      }
+      setCollection(dir, (c) => activate({ ...c, tabs: [...c.tabs, reopened] }, tab.path));
+    },
 
     closeTabs: (dir, paths) => {
       // Closing the environment editor discards its unsaved edits (after the confirmation).
@@ -418,7 +464,11 @@ export const useTabs = create<TabsState>((set, get) => {
           active = (after ?? before)?.path ?? null;
         }
         const preview = c.preview && closing.has(c.preview) ? null : (c.preview ?? null);
-        return { ...c, tabs, active, preview };
+        const closed = rememberClosed(
+          c,
+          c.tabs.filter((t) => closing.has(t.path)),
+        );
+        return { ...c, tabs, active, preview, closed };
       });
     },
 
@@ -568,6 +618,7 @@ export const useTabs = create<TabsState>((set, get) => {
           active: c.active !== null ? rename(c.active) : null,
           expanded: c.expanded.map(rename),
           preview: c.preview ? rename(c.preview) : null,
+          closed: c.closed?.map((t) => (isDocument(t) ? { ...t, path: rename(t.path) } : t)),
         };
       }),
 
@@ -577,6 +628,9 @@ export const useTabs = create<TabsState>((set, get) => {
       )) {
         get().closeTab(dir, tab.path);
       }
+      // Deleted files can't be reopened.
+      const gone = (t: Tab) => isDocument(t) && t.kind !== "collection" && isUnder(t.path, path);
+      setCollection(dir, (c) => ({ ...c, closed: c.closed?.filter((t) => !gone(t)) }));
     },
 
     syncFromDisk: async (dir) => {

@@ -32,6 +32,8 @@ export function TabBar({ dir }: { dir: string }) {
   const closeTabs = useTabs((s) => s.closeTabs);
   const save = useTabs((s) => s.save);
   const revert = useTabs((s) => s.revert);
+  const reopenClosed = useTabs((s) => s.reopenClosed);
+  const hasClosed = useTabs((s) => (s.byCollection[dir]?.closed?.length ?? 0) > 0);
   const openCurlExport = useDialogs((s) => s.openCurlExport);
   const barRef = useRef<HTMLDivElement>(null);
 
@@ -69,6 +71,7 @@ export function TabBar({ dir }: { dir: string }) {
               <div
                 title={tab.path}
                 data-tab-path={tab.path}
+                data-active={tab.path === active || undefined}
                 onClick={() => setActive(dir, tab.path)}
                 onDoubleClick={() => pin(dir, tab.path)}
                 // Middle-click closes. Not `onAuxClick`: on Windows a middle press on a
@@ -170,6 +173,10 @@ export function TabBar({ dir }: { dir: string }) {
               </ContextMenuItem>
               <ContextMenuItem onSelect={() => requestClose(paths(tabs))}>
                 Close all
+              </ContextMenuItem>
+              <ContextMenuSeparator />
+              <ContextMenuItem disabled={!hasClosed} onSelect={() => void reopenClosed(dir)}>
+                Reopen closed tab <ContextMenuShortcut>⇧⌘T</ContextMenuShortcut>
               </ContextMenuItem>
             </ContextMenuContent>
           </ContextMenu>
