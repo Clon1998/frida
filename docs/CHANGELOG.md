@@ -1,5 +1,25 @@
 # Changelog
 
+## M23: Feedback round 7, drag and drop and unsaved edits (2026-12-16)
+
+### What was built
+- **Drag and drop in the import dialogs**: "Import OpenAPI…", "Import Bruno collection…" and "Import Frida
+  archive…" take a file or folder dragged from Finder/Explorer onto the window, next to "Choose file…".
+- **Unsaved edits survive a restart**: edits of open request, folder and collection tabs are kept in local state
+  (`state/{collectionId}.drafts.json`) and come back unsaved with the tabs. A file that changed in the meantime shows
+  the conflict banner.
+
+### Rust things worth understanding in this milestone
+1. **Internally tagged enums** (`crates/frida-core/src/local_state.rs`, `Draft`). `#[serde(tag = "kind")]` writes
+   the variant name as a field (`{"kind": "request", "path": ..., ...}`), like Jackson's `@JsonTypeInfo(use = NAME,
+   property = "kind")` with `@JsonSubTypes`. tauri-specta turns it into a TypeScript union the UI can `switch` on.
+2. **`Box` to keep an enum small** (same file). An enum is as large as its largest variant, stored inline; a
+   `Request` is much bigger than a `Folder`, so clippy's `large_enum_variant` asked for `Box<Request>`. Serde and
+   the generated TypeScript look straight through the `Box`.
+3. **Deserializing a list item by item** (`LocalStore::load_drafts`). Reading into `Vec<serde_json::Value>` first and
+   converting each value with `serde_json::from_value(...).ok()` skips a broken entry instead of failing the whole
+   list. `inspect_err` logs the error without consuming the `Result`, like a `peek` on the failure path.
+
 ## M22: All collections in the sidebar (2026-11-02)
 
 ### What was built

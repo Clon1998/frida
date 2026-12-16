@@ -161,6 +161,9 @@ see its response. Scripts can skip requests, jump to another one (`fri.setNextRe
 - **Frida archives**: **Export…** on a workspace, collection, folder or request writes a `.zip` of the YAML files.
   **Import Frida archive…** reads one. Archives never contain secret values.
 
+In the import dialogs you can also drag the file (or the Bruno folder) from Finder or Explorer onto the window
+instead of choosing it.
+
 ## Git
 
 The **Git** tab of the sidebar shows the branch, ahead/behind counts and changed files of the collection's
@@ -171,6 +174,11 @@ merge conflicts are resolved in your usual git tool.
 
 When files change on disk (a `git pull`, another editor), the tree reloads. If a tab with unsaved edits changed
 on disk, Frida asks whether to keep your version or reload.
+
+Unsaved edits of open requests, folders and collection settings survive closing Frida: they come back, still
+unsaved, the next time you open the collection. They are kept on your computer only (in the app data folder, not
+in the repository); if the file changed in the meantime, Frida asks the same question. Unsaved edits in the
+environment editor are not kept, because they can contain secret values.
 
 ## Proxy
 

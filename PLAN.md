@@ -273,6 +273,8 @@ Stored in the OS app data dir, never in the repo:
   `preferences` edited in the Settings dialog (theme, accent color, UI size, editor font size, history size,
   git program, AWS config/credentials files and secret cache time).
 - `state/{collectionId}.json`: open tabs, active tab, active environment, AWS profile per env, expanded tree nodes.
+- `state/{collectionId}.drafts.json`: unsaved edits of open request, folder and collection tabs (the edited version
+  and the version from disk it started from), so they survive a restart. Removed when nothing is unsaved.
 - `history.sqlite`: request history.
 - Cookie jars per collection, in memory with optional persistence.
 - OAuth2 tokens, in memory, optionally persisted in the keychain.
@@ -867,6 +869,20 @@ the scrollbar puts it, and the Wrap toggle).
 toggle is remembered; reordering by drag), `crates/frida-core/tests/storage.rs` (`move_collection`).
 *Status 2026-11-02: done.*
 
+### M23: Feedback round 7 (drag and drop, unsaved edits)
+- [x] The import dialogs (OpenAPI, Bruno, Frida archive) also take a file or folder dragged onto the window, not only
+  one chosen in the file dialog. A wrong file type or several files show an error in the dialog.
+- [x] Unsaved edits of open request, folder and collection tabs survive closing the app (like Postman and Bruno):
+  they are kept in local state (§4.6) and come back, still unsaved, with the tabs. If the file changed on disk in the
+  meantime, the tab shows the conflict banner. The environment editor's edits are not kept (they can hold secret
+  values).
+
+**Acceptance:** `crates/frida-core/src/local_state.rs` tests (drafts round trip, an unreadable draft doesn't lose
+the others), Vitest `stores/tabs.test.ts` (drafts come back after a restart, conflict when the file changed, dropped
+when the file already has the edits), Playwright `e2e/flows.e2e.ts` and `e2e/workflow.e2e.ts` (dropping an OpenAPI
+file and a Frida archive; unsaved edits are written to local state and cleared by saving).
+*Status 2026-12-16: done.*
+
 ### Later (backlog, not scheduled)
 - Declarative assertions (Bruno `assert` style).
 - OpenAPI re-sync that preserves user edits. OpenAPI import from URL.
@@ -1236,6 +1252,18 @@ Deviations from and clarifications of this plan, newest last.
   `frida-workspace.yaml` (format unchanged, only the order), so the team sees the same order and the move shows up as
   a small diff. Chosen over a per-machine order in `settings.json`, which would have left the file alone but given
   everyone their own order. Moving a collection to where it already is doesn't rewrite the file.
+
+- **2026-12-16 (M23) Unsaved edits are kept across restarts (requested by Patrick).** They go into a new local file
+  `state/{collectionId}.drafts.json` (§4.6), next to the tab state, never into the repo. A separate file so the tab
+  state stays small and a draft that can't be read (e.g. after a model change) only loses itself: drafts are read one
+  by one. Each draft keeps the version from disk it started from, so a file changed while the app was closed
+  (git pull) shows the existing conflict banner instead of one side silently winning. Drafts hold only what saving
+  would write to the request/folder/collection YAML anyway; the environment editor (secret values) is left out.
+  Written with the tab state, 500 ms after the last change, so edits from the last half second before quitting can
+  be lost.
+- **2026-12-16 (M23) File drops use Tauri's webview drag-drop event.** The HTML `drop` event in a webview has no
+  file paths, and the import commands need paths. While an import dialog is open, a drop anywhere on the window
+  counts (the dialog is modal). Dropping files onto the app without a dialog open does nothing for now.
 
 ## 17. Testing strategy
 
