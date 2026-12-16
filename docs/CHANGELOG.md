@@ -8,7 +8,8 @@
 - **Import OpenAPI from a URL**, downloaded through the proxy from the settings.
 - **Unsaved edits survive a restart**: edits of open request, folder and collection tabs are kept in local state
   (`state/{collectionId}.drafts.json`) and come back unsaved with the tabs. A file that changed in the meantime shows
-  the conflict banner. Closing the window or ⌘Q saves them first.
+  the conflict banner. Closing the window or ⌘Q writes them to local state first; the files themselves are only
+  saved with ⌘S.
 - **Tabs**: ⌘⇧T reopens the last closed tab (with its edits), Ctrl+Tab / Ctrl+Shift+Tab cycle, ⌘1…8 / ⌘9 jump.
 
 ### Rust things worth understanding in this milestone

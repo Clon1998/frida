@@ -878,8 +878,8 @@ toggle is remembered; reordering by drag), `crates/frida-core/tests/storage.rs` 
   values).
 - [x] Dropping a file or folder anywhere on the window (no dialog open) opens the matching import with it: `.yaml`,
   `.yml`, `.json` → OpenAPI, `.zip` → Frida archive, a folder → Bruno. An overlay shows while dragging.
-- [x] Closing the window or quitting (⌘Q) saves open tabs and unsaved edits first, so nothing typed right before
-  quitting is lost.
+- [x] Closing the window or quitting (⌘Q) first writes the open tabs and unsaved edits to local state (§4.6), so
+  nothing typed right before quitting is lost. The request files themselves are not saved: edits come back unsaved.
 - [x] ⌘⇧T (and "Reopen closed tab" in the tab menu) reopens the last closed tab with its unsaved edits. Ctrl+Tab /
   Ctrl+Shift+Tab switch to the next / previous tab, ⌘1…8 to that tab, ⌘9 to the last one.
 - [x] "Import OpenAPI…" also takes a URL (downloaded through the proxy from the settings). Moved from the backlog.
@@ -1275,8 +1275,9 @@ Deviations from and clarifications of this plan, newest last.
   counts (the dialog is modal). Without a dialog open, the drop opens the matching import, chosen by the name
   (`.zip`, `.yaml`/`.yml`/`.json`, no extension = Bruno folder); the UI can't look at the file, so the import's
   preview is the real check. Only in an open workspace; the start screen ignores drops.
-- **2026-12-16 (M23) Quitting waits for the UI to save.** Closing the window is held back (`prevent_close`) and Rust
-  emits `quit-requested`; the UI saves tabs and drafts, then calls `quit_app`. After 3 s Rust quits anyway, so a
+- **2026-12-16 (M23) Quitting waits for the UI to write its local state.** Closing the window is held back
+  (`prevent_close`) and Rust emits `quit-requested`; the UI writes the tab state and drafts (not the request files),
+  then calls `quit_app`. After 3 s Rust quits anyway, so a
   hung UI can't keep the app open. On macOS ⌘Q can't be held back (`applicationWillTerminate` ends the app), so the
   default menu's native Quit is replaced by our own "Quit Frida" item with the same shortcut. Restarting for an
   update (`restart`) and quitting from the Dock or at shutdown aren't intercepted; the 500 ms autosave covers those.
