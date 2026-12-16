@@ -2,7 +2,15 @@
  * The core UI flows (PLAN.md M12), against the fake backend. Several of them pin down bugs from
  * the second feedback round (the comments say which).
  */
-import { expect, openRequest, openWorkspace, setUrl, test, useEnvironment } from "./fixtures";
+import {
+  dropFiles,
+  expect,
+  openRequest,
+  openWorkspace,
+  setUrl,
+  test,
+  useEnvironment,
+} from "./fixtures";
 
 test("send a request with an environment and find it in the history", async ({ app }) => {
   await openWorkspace(app);
@@ -238,6 +246,22 @@ test("OpenAPI import shows a preview with the folder grouping", async ({ app }) 
   await expect(dialog).toContainText("3 requests in 2 folders");
   // Feedback #4: folders from URL paths are the default.
   await expect(dialog.getByLabel("Folders from")).toContainText("URL paths");
+});
+
+test("an OpenAPI file can be dropped onto the import dialog", async ({ app }) => {
+  await openWorkspace(app);
+  await app.getByRole("button", { name: "Echo API" }).click();
+  await app.getByRole("menuitem", { name: "Import OpenAPI…" }).click();
+  const dialog = app.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: /Choose file…/ })).toContainText(
+    "or drop the file here",
+  );
+
+  await dropFiles(app, ["/Users/me/Downloads/notes.txt"]);
+  await expect(dialog).toContainText("isn't an OpenAPI file");
+  await dropFiles(app, ["/Users/me/Downloads/petstore.yaml"]);
+  await expect(dialog).toContainText("/Users/me/Downloads/petstore.yaml");
+  await expect(dialog).toContainText("3 requests in 2 folders");
 });
 
 test("pin a workspace on the start screen", async ({ app }) => {

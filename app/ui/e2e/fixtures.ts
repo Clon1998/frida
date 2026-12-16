@@ -95,6 +95,16 @@ export const backend = (page: Page): Promise<any> =>
     (globalThis as unknown as { __fridaE2E: { state: () => unknown } }).__fridaE2E.state(),
   );
 
+/** Drags files (absolute paths) from the OS onto the window and drops them. */
+export const dropFiles = (page: Page, paths: string[]) =>
+  page.evaluate(
+    (p) =>
+      (
+        globalThis as unknown as { __fridaE2E: { dropFiles: (paths: string[]) => Promise<void> } }
+      ).__fridaE2E.dropFiles(p),
+    paths,
+  );
+
 /** Makes the fake backend's "Check for updates" find `version`. */
 export const offerUpdate = (page: Page, version: string) =>
   page.evaluate(

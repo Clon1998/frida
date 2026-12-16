@@ -1,5 +1,5 @@
 /** Working with tabs, the collection runner, Frida archives and curl. */
-import { backend, expect, openRequest, openWorkspace, test, urlBar } from "./fixtures";
+import { backend, dropFiles, expect, openRequest, openWorkspace, test, urlBar } from "./fixtures";
 
 const tab = (page: import("@playwright/test").Page, path: string) =>
   page.locator(`[data-tab-path='${path}']`);
@@ -153,6 +153,36 @@ test("import a Frida archive into a folder", async ({ app }) => {
   // A request archive opens the new request.
   await expect(tab(app, "orders/imported-request.yaml")).toBeVisible();
   await expect(app.locator("aside").getByText("Imported request")).toBeVisible();
+});
+
+test("a Frida archive can be dropped onto the import dialog", async ({ app }) => {
+  await openWorkspace(app);
+  await app.locator("aside").getByText("Orders", { exact: true }).click({ button: "right" });
+  await app.getByRole("menuitem", { name: "Import Frida archive here…" }).click();
+
+  const dialog = app.getByRole("dialog");
+  await dropFiles(app, ["/tmp/a.zip", "/tmp/b.zip"]);
+  await expect(dialog).toContainText("Drop a single Frida archive");
+  await dropFiles(app, ["/tmp/orders.frida.zip"]);
+  await expect(dialog).toContainText("Imported request");
+  await dialog.getByRole("button", { name: "Import" }).click();
+  await expect(tab(app, "orders/imported-request.yaml")).toBeVisible();
+});
+
+test("unsaved edits are kept in local state for the next start", async ({ app }) => {
+  await openWorkspace(app);
+  await openRequest(app, "Health");
+  await urlBar(app).click();
+  await app.keyboard.press("End");
+  await app.keyboard.type("?draft=1");
+
+  const id = "c0ffee00-0000-4000-8000-000000000001";
+  await expect
+    .poll(async () => (await backend(app)).drafts[id]?.[0]?.draft?.url ?? "")
+    .toContain("?draft=1");
+  // Saving clears it.
+  await app.keyboard.press("ControlOrMeta+s");
+  await expect.poll(async () => (await backend(app)).drafts[id]).toEqual([]);
 });
 
 test("new request from curl, then copy it as curl", async ({ app }) => {

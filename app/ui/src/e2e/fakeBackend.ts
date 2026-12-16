@@ -10,11 +10,12 @@
  * The real backend is covered by the Rust integration tests; this checks the UI around it.
  */
 import { emit } from "@tauri-apps/api/event";
-import { mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type {
   AppSettings,
   Collection,
   CollectionState,
+  Draft,
   EnvironmentInfo_Serialize,
   Environment_Serialize,
   EnvScope,
@@ -152,6 +153,8 @@ function initialState() {
     historyResponses: new Map<number, ResponseView>(),
     /** Open tabs etc. per collection id, as `save_collection_state` stored them. */
     collectionStates: new Map<string, CollectionState>(),
+    /** Unsaved tab edits per collection id, as `save_drafts` stored them. */
+    drafts: new Map<string, Draft[]>(),
     branch: "main",
     branches: ["main", "feature/login"],
     /** Running sends and runs that can be cancelled, by request/run id. */
@@ -585,6 +588,11 @@ const handlers: Record<string, (args: any) => unknown> = {
     state.collectionStates.set(collectionId, { ...collectionState, bypassProxy });
     return null;
   },
+  get_drafts: ({ collectionId }) => state.drafts.get(collectionId) ?? [],
+  save_drafts: ({ collectionId, drafts }) => {
+    state.drafts.set(collectionId, drafts);
+    return null;
+  },
   set_collection_bypass_proxy: ({ bypass }) => {
     const id = state.collection.id;
     const current = state.collectionStates.get(id) ?? {
@@ -938,6 +946,8 @@ export function installFakeBackend() {
     },
     { shouldMockEvents: true },
   );
+  // The main window's webview, so `getCurrentWebview()` works (file drops listen on it).
+  mockWindows("main");
   (window as unknown as { __fridaE2E: unknown }).__fridaE2E = {
     reset: () => {
       state = initialState();
@@ -947,6 +957,12 @@ export function installFakeBackend() {
       const current = state.requests.get(path);
       if (current) state.requests.set(path, { ...current, ...patch });
       await emit("fs-changed", { paths: [`${COLLECTION}/${path}`] });
+    },
+    /** Files dragged from the OS and dropped onto the window, as Tauri reports them. */
+    dropFiles: async (paths: string[]) => {
+      const position = { x: 10, y: 10 };
+      await emit("tauri://drag-enter", { paths, position });
+      await emit("tauri://drag-drop", { paths, position });
     },
     /** Makes "Check for updates" find `info`. */
     offerUpdate: (info: UpdateInfo) => {
@@ -962,6 +978,7 @@ export function installFakeBackend() {
       staged: [...state.staged],
       historyResponses: Object.fromEntries(state.historyResponses),
       collectionStates: Object.fromEntries(state.collectionStates),
+      drafts: Object.fromEntries(state.drafts),
       cancelled: [...state.cancelled],
       savedBodies: Object.fromEntries(state.savedBodies),
     }),
