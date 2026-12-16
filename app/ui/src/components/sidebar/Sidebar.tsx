@@ -33,7 +33,7 @@ import { collectionMoveIndex, dropPosition } from "@/lib/tree";
 import { exportArchive } from "@/stores/actions";
 import { useDialogs } from "@/stores/dialogs";
 import { useTabs } from "@/stores/tabs";
-import { type ImportKind, useActiveCollection, useWorkspace } from "@/stores/workspace";
+import { useActiveCollection, useWorkspace } from "@/stores/workspace";
 import { HistoryPanel } from "@/components/history/HistoryPanel";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CollectionTree } from "./CollectionTree";
@@ -51,7 +51,7 @@ export function Sidebar() {
   const createCollection = useWorkspace((s) => s.createCollection);
   const removeCollection = useWorkspace((s) => s.removeCollection);
   const [creating, setCreating] = useState(false);
-  const [importing, setImporting] = useState<ImportKind | null>(null);
+  const setImporting = useDialogs((s) => s.openCollectionImport);
   const view = useUi((s) => s.sidebarView);
   const setView = useUi((s) => s.setSidebarView);
   const [removing, setRemoving] = useState(false);
@@ -224,7 +224,7 @@ export function Sidebar() {
         </div>
       )}
 
-      <ImportCollectionDialog kind={importing} onOpenChange={(o) => !o && setImporting(null)} />
+      <ImportCollectionDialog />
       <NameDialog
         open={creating}
         title="New collection"

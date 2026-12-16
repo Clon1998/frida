@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { ImportKind } from "./workspace";
 
 /**
  * App-wide dialogs that can be opened from several places (tree, tabs, editor). They are
@@ -26,8 +27,15 @@ interface DialogsState {
    * "Import Frida archive…": `dir`/`parent` is where a folder or request archive goes (`dir`
    * `null` when no collection is open).
    */
-  archiveImport: { dir: string | null; parent: string } | null;
-  openArchiveImport: (dir: string | null, parent: string) => void;
+  archiveImport: { dir: string | null; parent: string; file?: string } | null;
+  /** `file`: an archive dropped onto the window, shown right away instead of asking for one. */
+  openArchiveImport: (dir: string | null, parent: string, file?: string) => void;
+  /**
+   * "Import OpenAPI…" / "Import Bruno collection…". `source`: a file or folder dropped onto the
+   * window, previewed right away.
+   */
+  collectionImport: { kind: ImportKind; source?: string } | null;
+  openCollectionImport: (kind: ImportKind, source?: string) => void;
   /** Tabs waiting for the "unsaved changes" question before they close (see closeTabsAsking). */
   closeTabs: { dir: string; paths: string[] } | null;
   openCloseTabs: (dir: string, paths: string[]) => void;
@@ -46,7 +54,9 @@ export const useDialogs = create<DialogsState>((set) => ({
   awsProfile: null,
   closeTabs: null,
   archiveImport: null,
-  openArchiveImport: (dir, parent) => set({ archiveImport: { dir, parent } }),
+  openArchiveImport: (dir, parent, file) => set({ archiveImport: { dir, parent, file } }),
+  collectionImport: null,
+  openCollectionImport: (kind, source) => set({ collectionImport: { kind, source } }),
   openCloseTabs: (dir, paths) => set({ closeTabs: { dir, paths } }),
   openAwsProfile: (awsProfile) => set({ awsProfile }),
   openCurlExport: (dir, path) => set({ curlExport: { dir, path } }),
@@ -58,6 +68,7 @@ export const useDialogs = create<DialogsState>((set) => ({
       awsProfile: null,
       closeTabs: null,
       archiveImport: null,
+      collectionImport: null,
     }),
   bumpHistory: () => set((s) => ({ historyVersion: s.historyVersion + 1 })),
 }));

@@ -1,6 +1,6 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { FileArchive } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { type ArchiveSummary, commands, type ImportTarget } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { FileDropZone } from "@/components/workspace/FileDropZone";
 import { toApiError, unwrap } from "@/lib/api";
+import { dropKindOf } from "@/lib/importDrop";
 import { useDialogs } from "@/stores/dialogs";
 import { useTabs } from "@/stores/tabs";
 import { useWorkspace } from "@/stores/workspace";
@@ -36,7 +37,14 @@ export function ArchiveImportDialog() {
     <Dialog open={request !== null} onOpenChange={(o) => !o && close()}>
       <DialogContent className="sm:max-w-lg">
         {/* Mounted only while open, so every import starts fresh. */}
-        {request && <ImportFlow dir={request.dir} parent={request.parent} onClose={close} />}
+        {request && (
+          <ImportFlow
+            dir={request.dir}
+            parent={request.parent}
+            file={request.file}
+            onClose={close}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -45,10 +53,13 @@ export function ArchiveImportDialog() {
 function ImportFlow({
   dir,
   parent,
+  file: dropped,
   onClose,
 }: {
   dir: string | null;
   parent: string;
+  /** An archive dropped onto the window: shown right away. */
+  file?: string;
   onClose: () => void;
 }) {
   const importArchive = useWorkspace((s) => s.importArchive);
@@ -68,7 +79,7 @@ function ImportFlow({
   /** A file dragged onto the window: the same as choosing it. */
   const drop = (paths: string[]) => {
     const [file] = paths;
-    if (paths.length !== 1 || !file?.toLowerCase().endsWith(".zip")) {
+    if (paths.length !== 1 || !file || dropKindOf(file) !== "archive") {
       setError("Drop a single Frida archive (.zip).");
       return;
     }
@@ -83,6 +94,13 @@ function ImportFlow({
       setError(toApiError(e).message);
     }
   };
+
+  // Opened by dropping an archive onto the window: show it right away.
+  useEffect(() => {
+    if (dropped) void load(dropped);
+    // Only once, for the file the dialog was opened with.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const kind = picked?.summary.manifest.kind;
   const blocked =

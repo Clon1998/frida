@@ -1,6 +1,6 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { AlertTriangle, KeyRound } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { commands, type ImportSummary, type OpenApiGrouping } from "@/bindings";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,8 +18,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
 import { FileDropZone } from "@/components/workspace/FileDropZone";
 import { toApiError, unwrap } from "@/lib/api";
+import { dropKindOf, OPENAPI_EXTENSIONS } from "@/lib/importDrop";
+import { useDialogs } from "@/stores/dialogs";
 import { type ImportKind, useWorkspace } from "@/stores/workspace";
 
 type Step =
@@ -46,34 +49,34 @@ const TEXTS: Record<
   },
 };
 
-/** The file types the OpenAPI importer reads (also the file dialog's filter). */
-const OPENAPI_EXTENSIONS = ["yaml", "yml", "json"];
-
 /**
  * "Import OpenAPI…" / "Import Bruno collection…": choose the source, see what it will create,
  * choose where, import, then see the summary (counts, secrets to fill in, warnings).
  * PLAN.md §11.1 and §11.2.
  */
-export function ImportCollectionDialog({
-  kind,
-  onOpenChange,
-}: {
-  /** `null` when closed. */
-  kind: ImportKind | null;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const isOpen = kind !== null;
+export function ImportCollectionDialog() {
+  const request = useDialogs((s) => s.collectionImport);
+  const close = useDialogs((s) => s.close);
   return (
-    <Dialog open={isOpen} onOpenChange={onOpenChange}>
+    <Dialog open={request !== null} onOpenChange={(o) => !o && close()}>
       <DialogContent className="sm:max-w-lg">
         {/* Mounted only while open, so every import starts fresh. */}
-        {kind && <ImportFlow kind={kind} onClose={() => onOpenChange(false)} />}
+        {request && <ImportFlow kind={request.kind} source={request.source} onClose={close} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function ImportFlow({ kind, onClose }: { kind: ImportKind; onClose: () => void }) {
+function ImportFlow({
+  kind,
+  source,
+  onClose,
+}: {
+  kind: ImportKind;
+  /** A file or folder dropped onto the window: previewed right away. */
+  source?: string;
+  onClose: () => void;
+}) {
   const importCollection = useWorkspace((s) => s.importCollection);
   const texts = TEXTS[kind];
   const [step, setStep] = useState<Step>({ kind: "pick" });
@@ -82,18 +85,32 @@ function ImportFlow({ kind, onClose }: { kind: ImportKind; onClose: () => void }
   const [busy, setBusy] = useState(false);
   // OpenAPI only: folders from the URL paths (like Postman and Bruno) or from the tags.
   const [grouping, setGrouping] = useState<OpenApiGrouping>("paths");
+  // OpenAPI only: a spec URL to download instead of a file.
+  const [url, setUrl] = useState("");
+  // Opened with a dropped file: its preview is loading right away.
+  const [loading, setLoading] = useState(source !== undefined);
+
+  /** `file`: a path, or for OpenAPI also an `http(s)://` URL (downloaded by Rust). */
+  const loadPreview = (file: string, grouping: OpenApiGrouping) =>
+    unwrap(
+      kind === "openapi" ? commands.previewOpenapi(file, grouping) : commands.previewBruno(file),
+    )
+      .then((summary) => setStep({ kind: "preview", file, summary }))
+      .catch((e: unknown) => setError(toApiError(e).message))
+      .finally(() => setLoading(false));
 
   const preview = async (file: string, grouping: OpenApiGrouping) => {
     setError(null);
-    try {
-      const summary = await unwrap(
-        kind === "openapi" ? commands.previewOpenapi(file, grouping) : commands.previewBruno(file),
-      );
-      setStep({ kind: "preview", file, summary });
-    } catch (e) {
-      setError(toApiError(e).message);
-    }
+    setLoading(true);
+    await loadPreview(file, grouping);
   };
+
+  // Opened by dropping a file onto the window: show its preview right away.
+  useEffect(() => {
+    if (source) void loadPreview(source, "paths");
+    // Only once, for the file the dialog was opened with.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const pickFile = async () => {
     const file =
@@ -114,8 +131,7 @@ function ImportFlow({ kind, onClose }: { kind: ImportKind; onClose: () => void }
       setError(`Drop a single ${kind === "openapi" ? "file" : "folder"}.`);
       return;
     }
-    const extension = file.split(".").pop()?.toLowerCase() ?? "";
-    if (kind === "openapi" && !OPENAPI_EXTENSIONS.includes(extension)) {
+    if (kind === "openapi" && dropKindOf(file) !== "openapi") {
       setError("That isn't an OpenAPI file. Drop a .yaml, .yml or .json file.");
       return;
     }
@@ -157,6 +173,33 @@ function ImportFlow({ kind, onClose }: { kind: ImportKind; onClose: () => void }
           onChoose={() => void pickFile()}
           onDrop={dropFile}
         />
+      )}
+
+      {step.kind === "pick" && kind === "openapi" && (
+        <form
+          className="flex flex-wrap items-center gap-2 text-sm"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void preview(url.trim(), grouping);
+          }}
+        >
+          <span className="text-muted-foreground">or from a URL</span>
+          <Input
+            className="h-8 min-w-0 flex-1"
+            aria-label="OpenAPI URL"
+            placeholder="https://api.example.com/openapi.yaml"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+          />
+          <Button
+            type="submit"
+            variant="outline"
+            size="sm"
+            disabled={loading || !/^https?:\/\/\S+$/.test(url.trim())}
+          >
+            {loading ? "Downloading…" : "Load"}
+          </Button>
+        </form>
       )}
 
       {step.kind !== "pick" && <SummaryView summary={step.summary} done={step.kind === "done"} />}
