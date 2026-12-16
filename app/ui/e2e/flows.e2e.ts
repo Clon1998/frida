@@ -3,7 +3,9 @@
  * the second feedback round (the comments say which).
  */
 import {
+  dragOver,
   dropFiles,
+  expectErrorToast,
   expect,
   openRequest,
   openWorkspace,
@@ -261,6 +263,45 @@ test("an OpenAPI file can be dropped onto the import dialog", async ({ app }) =>
   await expect(dialog).toContainText("isn't an OpenAPI file");
   await dropFiles(app, ["/Users/me/Downloads/petstore.yaml"]);
   await expect(dialog).toContainText("/Users/me/Downloads/petstore.yaml");
+  await expect(dialog).toContainText("3 requests in 2 folders");
+});
+
+test("dropping a file onto the window opens the matching import", async ({ app }) => {
+  await openWorkspace(app);
+  await dragOver(app, ["/Users/me/petstore.yaml"]);
+  await expect(app.getByTestId("drop-overlay")).toContainText("Drop to import");
+
+  await dropFiles(app, ["/Users/me/petstore.yaml"]);
+  await expect(app.getByTestId("drop-overlay")).toHaveCount(0);
+  const dialog = app.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "Import OpenAPI" })).toBeVisible();
+  await expect(dialog).toContainText("3 requests in 2 folders");
+  // With the dialog open, a drop belongs to the dialog: no second dialog, no overlay.
+  await dragOver(app, ["/Users/me/other.yaml"]);
+  await expect(app.getByTestId("drop-overlay")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await dropFiles(app, ["/Users/me/orders.frida.zip"]);
+  await expect(dialog).toContainText("Imported request");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await dropFiles(app, ["/Users/me/notes.txt"]);
+  await expectErrorToast(app, "can't import this file");
+});
+
+test("an OpenAPI spec can be imported from a URL", async ({ app }) => {
+  await openWorkspace(app);
+  await app.getByRole("button", { name: "Echo API" }).click();
+  await app.getByRole("menuitem", { name: "Import OpenAPI…" }).click();
+  const dialog = app.getByRole("dialog");
+  const load = dialog.getByRole("button", { name: "Load" });
+  await dialog.getByLabel("OpenAPI URL").fill("not a url");
+  await expect(load).toBeDisabled();
+  await dialog.getByLabel("OpenAPI URL").fill("https://petstore.example.com/openapi.yaml");
+  await load.click();
+  await expect(dialog).toContainText("https://petstore.example.com/openapi.yaml");
   await expect(dialog).toContainText("3 requests in 2 folders");
 });
 

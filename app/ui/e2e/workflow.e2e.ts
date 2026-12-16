@@ -1,5 +1,14 @@
 /** Working with tabs, the collection runner, Frida archives and curl. */
-import { backend, dropFiles, expect, openRequest, openWorkspace, test, urlBar } from "./fixtures";
+import {
+  backend,
+  dropFiles,
+  expect,
+  openRequest,
+  openWorkspace,
+  requestQuit,
+  test,
+  urlBar,
+} from "./fixtures";
 
 const tab = (page: import("@playwright/test").Page, path: string) =>
   page.locator(`[data-tab-path='${path}']`);
@@ -183,6 +192,52 @@ test("unsaved edits are kept in local state for the next start", async ({ app })
   // Saving clears it.
   await app.keyboard.press("ControlOrMeta+s");
   await expect.poll(async () => (await backend(app)).drafts[id]).toEqual([]);
+});
+
+test("quitting saves unsaved edits right away, then quits", async ({ app }) => {
+  await openWorkspace(app);
+  await openRequest(app, "Health");
+  await urlBar(app).click();
+  await app.keyboard.press("End");
+  await app.keyboard.type("?last=1");
+  // No waiting for the usual delay: quit right after typing.
+  await requestQuit(app);
+
+  const id = "c0ffee00-0000-4000-8000-000000000001";
+  await expect.poll(async () => (await backend(app)).quit).toBe(true);
+  expect((await backend(app)).drafts[id]?.[0]?.draft?.url).toContain("?last=1");
+});
+
+test("reopen closed tabs and switch tabs with the keyboard", async ({ app }) => {
+  await openWorkspace(app);
+  await openRequest(app, "Health");
+  await openRequest(app, "Create order");
+  await urlBar(app).click();
+  await app.keyboard.press("End");
+  await app.keyboard.type("?wip=1");
+
+  // Close without saving, then bring it back with its edits.
+  await tab(app, "orders/create-order.yaml").click({ button: "right" });
+  await app
+    .getByRole("menuitem", { name: /^Close/ })
+    .first()
+    .click();
+  await app.getByRole("button", { name: "Don't save" }).click();
+  await expect(tab(app, "orders/create-order.yaml")).toHaveCount(0);
+  await app.keyboard.press("ControlOrMeta+Shift+t");
+  await expect(tab(app, "orders/create-order.yaml")).toBeVisible();
+  await expect(urlBar(app)).toContainText("?wip=1");
+
+  // Mod+1 is the first tab, Mod+9 the last, Ctrl+Tab the next one (wrapping around).
+  const activeTab = app.locator("[data-tab-path][data-active='true']");
+  await app.keyboard.press("ControlOrMeta+1");
+  await expect(activeTab).toHaveAttribute("data-tab-path", "health.yaml");
+  await app.keyboard.press("ControlOrMeta+9");
+  await expect(activeTab).toHaveAttribute("data-tab-path", "orders/create-order.yaml");
+  await app.keyboard.press("Control+Tab");
+  await expect(activeTab).toHaveAttribute("data-tab-path", "health.yaml");
+  await app.keyboard.press("Control+Shift+Tab");
+  await expect(activeTab).toHaveAttribute("data-tab-path", "orders/create-order.yaml");
 });
 
 test("new request from curl, then copy it as curl", async ({ app }) => {

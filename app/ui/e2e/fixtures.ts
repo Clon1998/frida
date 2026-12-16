@@ -95,6 +95,24 @@ export const backend = (page: Page): Promise<any> =>
     (globalThis as unknown as { __fridaE2E: { state: () => unknown } }).__fridaE2E.state(),
   );
 
+type FakeControls = {
+  dragOver: (paths: string[]) => Promise<void>;
+  requestQuit: () => Promise<void>;
+};
+
+/** Drags files over the window without dropping them. */
+export const dragOver = (page: Page, paths: string[]) =>
+  page.evaluate(
+    (p) => (globalThis as unknown as { __fridaE2E: FakeControls }).__fridaE2E.dragOver(p),
+    paths,
+  );
+
+/** Closes the window / quits the app (the fake records `quit_app` instead of quitting). */
+export const requestQuit = (page: Page) =>
+  page.evaluate(() =>
+    (globalThis as unknown as { __fridaE2E: FakeControls }).__fridaE2E.requestQuit(),
+  );
+
 /** Drags files (absolute paths) from the OS onto the window and drops them. */
 export const dropFiles = (page: Page, paths: string[]) =>
   page.evaluate(

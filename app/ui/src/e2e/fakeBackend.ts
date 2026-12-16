@@ -155,6 +155,8 @@ function initialState() {
     collectionStates: new Map<string, CollectionState>(),
     /** Unsaved tab edits per collection id, as `save_drafts` stored them. */
     drafts: new Map<string, Draft[]>(),
+    /** `quit_app` was called (the UI finished saving after `quit-requested`). */
+    quit: false,
     branch: "main",
     branches: ["main", "feature/login"],
     /** Running sends and runs that can be cancelled, by request/run id. */
@@ -588,6 +590,10 @@ const handlers: Record<string, (args: any) => unknown> = {
     state.collectionStates.set(collectionId, { ...collectionState, bypassProxy });
     return null;
   },
+  quit_app: () => {
+    state.quit = true;
+    return null;
+  },
   get_drafts: ({ collectionId }) => state.drafts.get(collectionId) ?? [],
   save_drafts: ({ collectionId, drafts }) => {
     state.drafts.set(collectionId, drafts);
@@ -957,6 +963,14 @@ export function installFakeBackend() {
       const current = state.requests.get(path);
       if (current) state.requests.set(path, { ...current, ...patch });
       await emit("fs-changed", { paths: [`${COLLECTION}/${path}`] });
+    },
+    /** Files dragged from the OS over the window, not dropped (yet). */
+    dragOver: async (paths: string[]) => {
+      await emit("tauri://drag-enter", { paths, position: { x: 10, y: 10 } });
+    },
+    /** The user closes the window or quits: Rust asks the UI to save first. */
+    requestQuit: async () => {
+      await emit("quit-requested", {});
     },
     /** Files dragged from the OS and dropped onto the window, as Tauri reports them. */
     dropFiles: async (paths: string[]) => {
