@@ -161,8 +161,8 @@ see its response. Scripts can skip requests, jump to another one (`fri.setNextRe
 - **Frida archives**: **Export…** on a workspace, collection, folder or request writes a `.zip` of the YAML files.
   **Import Frida archive…** reads one. Archives never contain secret values.
 
-In the import dialogs you can also drag the file (or the Bruno folder) from Finder or Explorer onto the window
-instead of choosing it.
+You can also drag the file (or the Bruno folder) from Finder or Explorer onto the window: the matching import opens
+with it. **Import OpenAPI…** also takes a URL to download the spec from (through the proxy from the settings).
 
 ## Git
 
@@ -211,6 +211,9 @@ it, or restore it as a new request.
 | Mod+Enter | Send the request |
 | Mod+S | Save the tab (or the environment being edited) |
 | Mod+W | Close the tab |
+| Mod+Shift+T | Reopen the last closed tab (with its unsaved edits) |
+| Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab (Ctrl also on macOS) |
+| Mod+1…8, Mod+9 | Go to that tab, Mod+9 to the last one |
 | Mod+T | New request in the collection |
 | Mod+K | Quick open: search requests |
 | Mod+E | Switch environment |

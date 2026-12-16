@@ -876,16 +876,26 @@ toggle is remembered; reordering by drag), `crates/frida-core/tests/storage.rs` 
   they are kept in local state (§4.6) and come back, still unsaved, with the tabs. If the file changed on disk in the
   meantime, the tab shows the conflict banner. The environment editor's edits are not kept (they can hold secret
   values).
+- [x] Dropping a file or folder anywhere on the window (no dialog open) opens the matching import with it: `.yaml`,
+  `.yml`, `.json` → OpenAPI, `.zip` → Frida archive, a folder → Bruno. An overlay shows while dragging.
+- [x] Closing the window or quitting (⌘Q) saves open tabs and unsaved edits first, so nothing typed right before
+  quitting is lost.
+- [x] ⌘⇧T (and "Reopen closed tab" in the tab menu) reopens the last closed tab with its unsaved edits. Ctrl+Tab /
+  Ctrl+Shift+Tab switch to the next / previous tab, ⌘1…8 to that tab, ⌘9 to the last one.
+- [x] "Import OpenAPI…" also takes a URL (downloaded through the proxy from the settings). Moved from the backlog.
 
 **Acceptance:** `crates/frida-core/src/local_state.rs` tests (drafts round trip, an unreadable draft doesn't lose
-the others), Vitest `stores/tabs.test.ts` (drafts come back after a restart, conflict when the file changed, dropped
-when the file already has the edits), Playwright `e2e/flows.e2e.ts` and `e2e/workflow.e2e.ts` (dropping an OpenAPI
-file and a Frida archive; unsaved edits are written to local state and cleared by saving).
+the others), `crates/frida-core/tests/openapi.rs` (a spec read from a URL and from a file), Vitest
+`stores/tabs.test.ts` (drafts come back after a restart, conflict when the file changed, dropped when the file
+already has the edits; reopening closed tabs), `lib/importDrop.test.ts`, `lib/beforeQuit.test.ts`, Playwright
+`e2e/flows.e2e.ts` and `e2e/workflow.e2e.ts` (dropping onto the dialogs and onto the window; OpenAPI from a URL;
+unsaved edits written to local state, cleared by saving and saved right away on quit; reopening closed tabs and
+the tab shortcuts). Manually: "Quit Frida" in `pnpm tauri dev` saves and quits.
 *Status 2026-12-16: done.*
 
 ### Later (backlog, not scheduled)
 - Declarative assertions (Bruno `assert` style).
-- OpenAPI re-sync that preserves user edits. OpenAPI import from URL.
+- OpenAPI re-sync that preserves user edits.
 - SSM Parameter Store, SigV4 auth.
 - Code signing for Windows. (macOS signing: M13, auto-update: M14.)
 - Additional codegen targets (HTTPie, fetch, Java HttpClient, Python).
@@ -1259,11 +1269,20 @@ Deviations from and clarifications of this plan, newest last.
   by one. Each draft keeps the version from disk it started from, so a file changed while the app was closed
   (git pull) shows the existing conflict banner instead of one side silently winning. Drafts hold only what saving
   would write to the request/folder/collection YAML anyway; the environment editor (secret values) is left out.
-  Written with the tab state, 500 ms after the last change, so edits from the last half second before quitting can
-  be lost.
+  Written with the tab state, 500 ms after the last change, and once more on quit (next entry).
 - **2026-12-16 (M23) File drops use Tauri's webview drag-drop event.** The HTML `drop` event in a webview has no
   file paths, and the import commands need paths. While an import dialog is open, a drop anywhere on the window
-  counts (the dialog is modal). Dropping files onto the app without a dialog open does nothing for now.
+  counts (the dialog is modal). Without a dialog open, the drop opens the matching import, chosen by the name
+  (`.zip`, `.yaml`/`.yml`/`.json`, no extension = Bruno folder); the UI can't look at the file, so the import's
+  preview is the real check. Only in an open workspace; the start screen ignores drops.
+- **2026-12-16 (M23) Quitting waits for the UI to save.** Closing the window is held back (`prevent_close`) and Rust
+  emits `quit-requested`; the UI saves tabs and drafts, then calls `quit_app`. After 3 s Rust quits anyway, so a
+  hung UI can't keep the app open. On macOS ⌘Q can't be held back (`applicationWillTerminate` ends the app), so the
+  default menu's native Quit is replaced by our own "Quit Frida" item with the same shortcut. Restarting for an
+  update (`restart`) and quitting from the Dock or at shutdown aren't intercepted; the 500 ms autosave covers those.
+- **2026-12-16 (M23) OpenAPI from a URL is downloaded by Rust**, like every other request, through the proxy from
+  the settings, with a 30 s timeout and a 20 MB limit. The UI never fetches anything itself. The same commands take
+  a file path or an `http(s)://` URL; external `$ref`s are still not followed.
 
 ## 17. Testing strategy
 

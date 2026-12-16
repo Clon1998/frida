@@ -1,13 +1,15 @@
 # Changelog
 
-## M23: Feedback round 7, drag and drop and unsaved edits (2026-12-16)
+## M23: Feedback round 7, drag and drop, unsaved edits, tabs (2026-12-16, released as 0.7.0)
 
 ### What was built
-- **Drag and drop in the import dialogs**: "Import OpenAPI…", "Import Bruno collection…" and "Import Frida
-  archive…" take a file or folder dragged from Finder/Explorer onto the window, next to "Choose file…".
+- **Drag and drop imports**: drop an OpenAPI file, a Bruno collection folder or a Frida archive onto the window and
+  the matching import opens with it (or onto an open import dialog).
+- **Import OpenAPI from a URL**, downloaded through the proxy from the settings.
 - **Unsaved edits survive a restart**: edits of open request, folder and collection tabs are kept in local state
   (`state/{collectionId}.drafts.json`) and come back unsaved with the tabs. A file that changed in the meantime shows
-  the conflict banner.
+  the conflict banner. Closing the window or ⌘Q saves them first.
+- **Tabs**: ⌘⇧T reopens the last closed tab (with its edits), Ctrl+Tab / Ctrl+Shift+Tab cycle, ⌘1…8 / ⌘9 jump.
 
 ### Rust things worth understanding in this milestone
 1. **Internally tagged enums** (`crates/frida-core/src/local_state.rs`, `Draft`). `#[serde(tag = "kind")]` writes
@@ -19,6 +21,10 @@
 3. **Deserializing a list item by item** (`LocalStore::load_drafts`). Reading into `Vec<serde_json::Value>` first and
    converting each value with `serde_json::from_value(...).ok()` skips a broken entry instead of failing the whole
    list. `inspect_err` logs the error without consuming the `Result`, like a `peek` on the failure path.
+4. **`static AtomicBool` and a fallback thread** (`app/src-tauri/src/quit.rs`). `QUITTING.swap(true, ...)` sets the
+   flag and returns the old value in one atomic step (Java's `AtomicBoolean.getAndSet`), so only the first quit
+   request starts the wait. The 3 s fallback is a plain `std::thread::spawn` that sleeps and then calls
+   `app.exit(0)`; it can own a clone of the `AppHandle` because the handle is `Send` and cheap to clone.
 
 ## M22: All collections in the sidebar (2026-11-02)
 
