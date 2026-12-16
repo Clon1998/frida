@@ -1,5 +1,5 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import { FileArchive, FileUp } from "lucide-react";
+import { FileArchive } from "lucide-react";
 import { useState } from "react";
 import { type ArchiveSummary, commands, type ImportTarget } from "@/bindings";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { FileDropZone } from "@/components/workspace/FileDropZone";
 import { toApiError, unwrap } from "@/lib/api";
 import { useDialogs } from "@/stores/dialogs";
 import { useTabs } from "@/stores/tabs";
@@ -61,7 +62,20 @@ function ImportFlow({
       title: "Choose a Frida archive",
       filters: [{ name: "Frida archive", extensions: ["zip"] }],
     });
-    if (typeof file !== "string") return;
+    if (typeof file === "string") await load(file);
+  };
+
+  /** A file dragged onto the window: the same as choosing it. */
+  const drop = (paths: string[]) => {
+    const [file] = paths;
+    if (paths.length !== 1 || !file?.toLowerCase().endsWith(".zip")) {
+      setError("Drop a single Frida archive (.zip).");
+      return;
+    }
+    void load(file);
+  };
+
+  const load = async (file: string) => {
     setError(null);
     try {
       setPicked({ file, summary: await unwrap(commands.previewArchive(file)) });
@@ -137,9 +151,12 @@ function ImportFlow({
           <p className="text-muted-foreground">{blocked ?? where}</p>
         </div>
       ) : (
-        <Button variant="outline" className="w-full" onClick={() => void pick()}>
-          <FileUp /> Choose archive…
-        </Button>
+        <FileDropZone
+          label="Choose archive…"
+          dropHint="or drop the .zip here"
+          onChoose={() => void pick()}
+          onDrop={drop}
+        />
       )}
 
       {error && <p className="text-sm text-destructive">{error}</p>}

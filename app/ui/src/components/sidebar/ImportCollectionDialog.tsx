@@ -1,5 +1,5 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import { AlertTriangle, FileUp, KeyRound } from "lucide-react";
+import { AlertTriangle, KeyRound } from "lucide-react";
 import { useState } from "react";
 import { commands, type ImportSummary, type OpenApiGrouping } from "@/bindings";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { FileDropZone } from "@/components/workspace/FileDropZone";
 import { toApiError, unwrap } from "@/lib/api";
 import { type ImportKind, useWorkspace } from "@/stores/workspace";
 
@@ -26,19 +27,27 @@ type Step =
   | { kind: "preview"; file: string; summary: ImportSummary }
   | { kind: "done"; summary: ImportSummary };
 
-const TEXTS: Record<ImportKind, { title: string; intro: string; choose: string }> = {
+const TEXTS: Record<
+  ImportKind,
+  { title: string; intro: string; choose: string; dropHint: string }
+> = {
   openapi: {
     title: "Import OpenAPI",
     intro: "Creates a new collection from an OpenAPI 3.0 or 3.1 file (YAML or JSON).",
     choose: "Choose file…",
+    dropHint: "or drop the file here",
   },
   bruno: {
     title: "Import Bruno collection",
     intro:
       "Creates a new collection from a Bruno collection folder (.bru files or the YAML format). The Bruno files are not changed.",
     choose: "Choose folder…",
+    dropHint: "or drop the folder here",
   },
 };
+
+/** The file types the OpenAPI importer reads (also the file dialog's filter). */
+const OPENAPI_EXTENSIONS = ["yaml", "yml", "json"];
 
 /**
  * "Import OpenAPI…" / "Import Bruno collection…": choose the source, see what it will create,
@@ -91,11 +100,26 @@ function ImportFlow({ kind, onClose }: { kind: ImportKind; onClose: () => void }
       kind === "openapi"
         ? await open({
             title: "Choose an OpenAPI file",
-            filters: [{ name: "OpenAPI", extensions: ["yaml", "yml", "json"] }],
+            filters: [{ name: "OpenAPI", extensions: OPENAPI_EXTENSIONS }],
           })
         : await open({ directory: true, title: "Choose the Bruno collection folder" });
     if (typeof file !== "string") return;
     await preview(file, grouping);
+  };
+
+  /** A file or folder dragged onto the window: the same as choosing it. */
+  const dropFile = (paths: string[]) => {
+    const [file] = paths;
+    if (paths.length !== 1 || !file) {
+      setError(`Drop a single ${kind === "openapi" ? "file" : "folder"}.`);
+      return;
+    }
+    const extension = file.split(".").pop()?.toLowerCase() ?? "";
+    if (kind === "openapi" && !OPENAPI_EXTENSIONS.includes(extension)) {
+      setError("That isn't an OpenAPI file. Drop a .yaml, .yml or .json file.");
+      return;
+    }
+    void preview(file, grouping);
   };
 
   const pickTarget = async () => {
@@ -127,9 +151,12 @@ function ImportFlow({ kind, onClose }: { kind: ImportKind; onClose: () => void }
       </DialogHeader>
 
       {step.kind === "pick" && (
-        <Button variant="outline" className="w-full" onClick={() => void pickFile()}>
-          <FileUp /> {texts.choose}
-        </Button>
+        <FileDropZone
+          label={texts.choose}
+          dropHint={texts.dropHint}
+          onChoose={() => void pickFile()}
+          onDrop={dropFile}
+        />
       )}
 
       {step.kind !== "pick" && <SummaryView summary={step.summary} done={step.kind === "done"} />}
