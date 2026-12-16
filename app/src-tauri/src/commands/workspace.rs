@@ -170,11 +170,23 @@ pub fn move_collection(
     state.refresh_workspace(&ws)
 }
 
-/// What importing the OpenAPI spec at `file` would create (counts, base URL, warnings).
+/// What importing the OpenAPI spec at `source` (a file or an `http(s)://` URL) would create
+/// (counts, base URL, warnings).
 #[tauri::command]
 #[specta::specta]
-pub async fn preview_openapi(file: String, grouping: OpenApiGrouping) -> ApiResult<ImportSummary> {
-    blocking(move || Ok(import::preview_openapi_file(Path::new(&file), grouping)?)).await
+pub async fn preview_openapi(
+    state: State<'_, AppState>,
+    source: String,
+    grouping: OpenApiGrouping,
+) -> ApiResult<ImportSummary> {
+    let text = openapi_text(&state, &source).await?;
+    blocking(move || Ok(import::map_openapi(&text, grouping)?.summary)).await
+}
+
+/// Reads the spec at `source`; URLs go through the proxy from the settings.
+async fn openapi_text(state: &AppState, source: &str) -> ApiResult<String> {
+    let proxy = super::http::global_proxy(state).await?;
+    Ok(import::read_openapi_source(source, &proxy).await?)
 }
 
 /// The result of an import (OpenAPI or Bruno): the updated workspace, the new collection's
@@ -187,23 +199,24 @@ pub struct CollectionImported {
     pub summary: ImportSummary,
 }
 
-/// Imports the OpenAPI spec at `file` as a new collection, in `target` or by default in
-/// `<workspace>/collections/<title>`, and adds it to the workspace.
+/// Imports the OpenAPI spec at `source` (a file or an `http(s)://` URL) as a new collection,
+/// in `target` or by default in `<workspace>/collections/<title>`, and adds it to the workspace.
 #[tauri::command]
 #[specta::specta]
 pub async fn import_openapi(
     state: State<'_, AppState>,
-    file: String,
+    source: String,
     target: Option<String>,
     grouping: OpenApiGrouping,
 ) -> ApiResult<CollectionImported> {
     let ws = state.workspace_dir()?;
+    let text = openapi_text(&state, &source).await?;
     let ws_for_import = ws.clone();
     let (dir, summary) = blocking(move || {
         let target = target.map(PathBuf::from);
-        Ok(import::import_openapi_file(
+        Ok(import::import_openapi(
             &ws_for_import,
-            Path::new(&file),
+            &text,
             target.as_deref(),
             grouping,
         )?)

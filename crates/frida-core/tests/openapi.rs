@@ -158,3 +158,38 @@ async fn imported_collection_loads_and_sends() {
     let reply: serde_json::Value = serde_json::from_slice(&executed.response.body).unwrap();
     assert!(reply["path"].as_str().unwrap().starts_with("/api/pets"));
 }
+
+/// M23: "Import OpenAPI" from a URL downloads the spec (here from the local test server);
+/// errors name the URL and what went wrong.
+#[tokio::test]
+async fn specs_can_be_read_from_a_url_or_a_file() {
+    use frida_core::import::read_openapi_source;
+    use frida_core::network::ProxySettings;
+
+    let addr = frida_testserver::spawn(SocketAddr::from(([127, 0, 0, 1], 0)))
+        .await
+        .unwrap();
+    let proxy = ProxySettings::Off;
+    let downloaded = read_openapi_source(&format!("http://{addr}/openapi.yaml"), &proxy)
+        .await
+        .unwrap();
+    assert_eq!(downloaded, spec("petstore-expanded-3.0.yaml"));
+    let summary = map_openapi(&downloaded, OpenApiGrouping::Paths)
+        .unwrap()
+        .summary;
+    assert!(summary.requests > 0);
+
+    let missing = read_openapi_source(&format!("http://{addr}/status/404"), &proxy)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(missing.contains("could not download"), "{missing}");
+    assert!(missing.contains("404"), "{missing}");
+
+    let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/openapi/petstore-expanded-3.0.yaml");
+    let read = read_openapi_source(file.to_str().unwrap(), &proxy)
+        .await
+        .unwrap();
+    assert_eq!(read, downloaded);
+}

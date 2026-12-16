@@ -54,6 +54,16 @@ pub fn router() -> Router {
         .route("/cookies/set", get(set_cookies))
         .route("/gzip", any(gzip))
         .route("/sample", any(sample))
+        // An OpenAPI spec, for "Import OpenAPI" from a URL.
+        .route(
+            "/openapi.yaml",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "application/yaml")],
+                    include_str!("../../../testdata/openapi/petstore-expanded-3.0.yaml"),
+                )
+            }),
+        )
         .merge(oauth::router())
         .fallback(echo)
 }

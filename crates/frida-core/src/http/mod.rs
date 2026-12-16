@@ -21,6 +21,6 @@ pub use prepare::{
 };
 pub(crate) use prepare::{apply_path_params, merge_headers, normalize_url};
 pub use scripting::{EnvOverrides, RunnerFlow, RuntimeVars, ScriptLog, ScriptOutcome};
-pub(crate) use send::header_pairs;
 pub use send::{HttpResponse, SendError, send};
+pub(crate) use send::{error_chain, header_pairs};
 pub use view::{MAX_DISPLAY_BYTES, ResponseCache, ResponseView};

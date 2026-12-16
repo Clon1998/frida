@@ -20,6 +20,7 @@ use crate::model::{
     ApiKeyLocation, Auth, AuthScheme, Body, BodyMode, Collection, EnvVariable, Environment, Folder,
     KeyValue, MultipartField, MultipartKind, OAuth2Config, OAuth2Grant, PathParam, Request,
 };
+use crate::network::ProxySettings;
 use crate::storage;
 
 /// Generated example bodies stop at this nesting depth (recursive schemas would never end).
@@ -158,22 +159,79 @@ fn write_folders(dir: &Path, parent: &str, folders: &[PlannedFolder]) -> Result<
     Ok(())
 }
 
-/// Reads a spec file and shows what importing it would create, without writing anything.
-pub fn preview_openapi_file(file: &Path, grouping: OpenApiGrouping) -> Result<ImportSummary> {
-    let text = std::fs::read_to_string(file).map_err(|e| CoreError::io(file, e))?;
-    Ok(map_openapi(&text, grouping)?.summary)
+/// Specs larger than this aren't downloaded (the biggest public ones are a few MB).
+const MAX_DOWNLOAD_BYTES: usize = 20 * 1024 * 1024;
+
+/// How long a spec download may take.
+const DOWNLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Reads an OpenAPI spec: downloads it when `source` is an `http://` or `https://` URL (through
+/// the proxy from the settings, PLAN.md M23), otherwise reads the local file.
+pub async fn read_openapi_source(source: &str, proxy: &ProxySettings) -> Result<String> {
+    let source = source.trim();
+    if source.starts_with("http://") || source.starts_with("https://") {
+        return download_spec(source, proxy).await;
+    }
+    let path = Path::new(source);
+    tokio::fs::read_to_string(path)
+        .await
+        .map_err(|e| CoreError::io(path, e))
 }
 
-/// Imports a spec file as a new collection and adds it to the workspace. `target` is the
-/// folder for the collection; by default `<workspace>/collections/<title>`.
-pub fn import_openapi_file(
+async fn download_spec(url: &str, proxy: &ProxySettings) -> Result<String> {
+    // A closure that builds the error, so every failure below reads the same way.
+    let failed =
+        |reason: String| CoreError::InvalidInput(format!("could not download {url}: {reason}"));
+    let client = proxy
+        .apply(reqwest::Client::builder())
+        .timeout(DOWNLOAD_TIMEOUT)
+        .build()
+        .map_err(|e| failed(crate::http::error_chain(&e)))?;
+    let response = client
+        .get(url)
+        .header(
+            reqwest::header::ACCEPT,
+            "application/yaml, application/json;q=0.9, */*;q=0.8",
+        )
+        .send()
+        .await
+        .map_err(|e| failed(crate::http::error_chain(&e)))?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(failed(format!("the server answered {status}")));
+    }
+    let too_large = || {
+        failed(format!(
+            "larger than {} MB",
+            MAX_DOWNLOAD_BYTES / 1024 / 1024
+        ))
+    };
+    if response
+        .content_length()
+        .is_some_and(|len| len > MAX_DOWNLOAD_BYTES as u64)
+    {
+        return Err(too_large());
+    }
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|e| failed(crate::http::error_chain(&e)))?;
+    if bytes.len() > MAX_DOWNLOAD_BYTES {
+        return Err(too_large());
+    }
+    String::from_utf8(bytes.to_vec()).map_err(|_| failed("the response is not text".into()))
+}
+
+/// Imports a spec (its text, see [`read_openapi_source`]) as a new collection and adds it to the
+/// workspace. `target` is the folder for the collection; by default
+/// `<workspace>/collections/<title>`.
+pub fn import_openapi(
     workspace_dir: &Path,
-    file: &Path,
+    text: &str,
     target: Option<&Path>,
     grouping: OpenApiGrouping,
 ) -> Result<(std::path::PathBuf, ImportSummary)> {
-    let text = std::fs::read_to_string(file).map_err(|e| CoreError::io(file, e))?;
-    let plan = map_openapi(&text, grouping)?;
+    let plan = map_openapi(text, grouping)?;
     let dir = match target {
         Some(dir) => dir.to_path_buf(),
         None => storage::new_collection_dir(workspace_dir, &plan.collection.name)?,

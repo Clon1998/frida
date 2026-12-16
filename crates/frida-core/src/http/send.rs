@@ -344,7 +344,7 @@ fn proxy_error(proxy: &str, error: SendError) -> SendError {
 
 /// reqwest errors wrap their cause (e.g. "error sending request" → "connection refused").
 /// This joins the whole chain so the user sees the actual reason.
-fn error_chain(error: &dyn std::error::Error) -> String {
+pub(crate) fn error_chain(error: &dyn std::error::Error) -> String {
     let mut message = error.to_string();
     let mut source = error.source();
     while let Some(cause) = source {
