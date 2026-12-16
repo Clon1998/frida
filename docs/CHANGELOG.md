@@ -1,6 +1,6 @@
 # Changelog
 
-## M23: Feedback round 7, drag and drop, unsaved edits, tabs (2026-12-16, released as 0.7.0)
+## M23: Feedback round 7, drag and drop, unsaved edits, tabs (2026-12-16, released as 0.8.0)
 
 ### What was built
 - **Drag and drop imports**: drop an OpenAPI file, a Bruno collection folder or a Frida archive onto the window and
