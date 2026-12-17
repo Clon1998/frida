@@ -356,9 +356,12 @@ async fn fill_secrets(
                 aws.set_proxy(proxy.for_aws());
                 aws
             });
+            // Per-value profiles are local state of the app; on CI, --aws-account covers it.
+            let no_own_profiles = std::collections::BTreeMap::new();
             let profiles = AwsProfiles {
                 environment: Some(&profile),
                 accounts: &accounts,
+                variables: &no_own_profiles,
             };
             fill_aws_secrets(env, global, profiles, aws, AwsFetch::Fetch)
                 .await

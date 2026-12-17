@@ -5,10 +5,13 @@
 
 use std::path::Path;
 
+use frida_core::CoreError;
 use frida_core::http::{self, CookieView};
-use frida_core::local_state::{CollectionState, EnvOverrides};
+use frida_core::local_state::{AwsSecretProfiles, CollectionState, EnvOverrides};
 use frida_core::model::Environment;
+use frida_core::model::SecretSource;
 use frida_core::secrets;
+use frida_core::secrets::AwsSourceCheck;
 use frida_core::storage;
 use frida_secrets::SecretKey;
 use frida_secrets::aws::AwsProfile;
@@ -79,7 +82,7 @@ pub async fn save_environment(
     if environment.name != original_name {
         state
             .local
-            .rename_env_overrides(&scope_id, &original_name, &environment.name)?;
+            .rename_env_local(&scope_id, &original_name, &environment.name)?;
         // A renamed active environment stays selected under its new name.
         if active_name(&state, &scope)?.as_deref() == Some(original_name.as_str()) {
             set_active(&state, scope.clone(), Some(environment.name.clone()))?;
@@ -113,7 +116,7 @@ pub async fn duplicate_environment(
     blocking(move || {
         let copy = storage::duplicate_environment(&dir, &name)?;
         secrets::copy_env_secrets(&copy, &name, &scope_id, store.as_ref())?;
-        local.copy_env_overrides((&scope_id, &name), (&scope_id, &copy.name))?;
+        local.copy_env_local((&scope_id, &name), (&scope_id, &copy.name))?;
         Ok(copy.name)
     })
     .await
@@ -193,11 +196,9 @@ pub async fn transfer_environment(
     .await?;
     state
         .local
-        .copy_env_overrides((&overrides_from, &moved_name), (&overrides_to, &added.name))?;
+        .copy_env_local((&overrides_from, &moved_name), (&overrides_to, &added.name))?;
     if mode == secrets::TransferMode::Move {
-        state
-            .local
-            .delete_env_overrides(&overrides_from, &moved_name)?;
+        state.local.delete_env_local(&overrides_from, &moved_name)?;
         if active_name(&state, &from)? == Some(moved_name) {
             set_active(&state, from, None)?;
         }
@@ -221,7 +222,7 @@ pub async fn delete_environment(
         )
     })?;
     storage::delete_environment(&dir, &name)?;
-    state.local.delete_env_overrides(&scope_id, &name)?;
+    state.local.delete_env_local(&scope_id, &name)?;
     if active_name(&state, &scope)? == Some(name) {
         set_active(&state, scope, None)?;
     }
@@ -589,4 +590,93 @@ pub fn set_aws_account_profile(
 #[specta::specta]
 pub fn refresh_aws_secrets(state: State<'_, AppState>) {
     state.aws.clear(None);
+}
+
+/// The AWS profile chosen for single secret values of an environment on this machine
+/// (PLAN.md M26), by variable name.
+#[tauri::command]
+#[specta::specta]
+pub fn get_aws_secret_profiles(
+    state: State<'_, AppState>,
+    scope: EnvScope,
+    environment: String,
+) -> ApiResult<AwsSecretProfiles> {
+    let (_, scope_id) = state.env_location(&scope)?;
+    Ok(state
+        .local
+        .load_aws_secret_profiles(&scope_id, &environment))
+}
+
+/// Chooses (or with `None` forgets) the AWS profile of one secret value. Local state only:
+/// profile names differ from machine to machine.
+#[tauri::command]
+#[specta::specta]
+pub fn set_aws_secret_profile(
+    state: State<'_, AppState>,
+    scope: EnvScope,
+    environment: String,
+    variable: String,
+    profile: Option<String>,
+) -> ApiResult<()> {
+    let (_, scope_id) = state.env_location(&scope)?;
+    let mut profiles = state
+        .local
+        .load_aws_secret_profiles(&scope_id, &environment);
+    match profile
+        .map(|p| p.trim().to_string())
+        .filter(|p| !p.is_empty())
+    {
+        Some(p) => profiles.insert(variable, p),
+        None => profiles.remove(&variable),
+    };
+    Ok(state
+        .local
+        .save_aws_secret_profiles(&scope_id, &environment, &profiles)?)
+}
+
+/// "Test" in the AWS source dialog: reads `source` once, with `profile` or else the profile the
+/// value would use when sending (its alias's, else the environment's). Returns the region and,
+/// for a JSON secret, its field names; never the value.
+#[tauri::command]
+#[specta::specta]
+pub async fn check_aws_source(
+    state: State<'_, AppState>,
+    scope: EnvScope,
+    environment: String,
+    variable: String,
+    source: SecretSource,
+    profile: Option<String>,
+) -> ApiResult<AwsSourceCheck> {
+    crate::commands::http::global_proxy(&state).await?;
+    let profile = match profile.filter(|p| !p.trim().is_empty()) {
+        Some(p) => p,
+        None => match source.account() {
+            Some(alias) => state
+                .local
+                .load_settings()
+                .aws_accounts
+                .get(alias)
+                .cloned()
+                .ok_or_else(|| CoreError::AwsAccountRequired {
+                    account: alias.to_string(),
+                    environment: environment.clone(),
+                })?,
+            None => aws_profile(&state, &scope, &environment)?.ok_or_else(|| {
+                CoreError::AwsProfileRequired {
+                    environment: environment.clone(),
+                    global: matches!(scope, EnvScope::Global),
+                }
+            })?,
+        },
+    };
+    secrets::check_aws_source(&source, &profile, &state.aws)
+        .await
+        .map_err(|source| {
+            CoreError::Aws {
+                environment,
+                variable,
+                source,
+            }
+            .into()
+        })
 }

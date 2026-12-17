@@ -38,19 +38,26 @@ pub(crate) async fn load_active_envs(
     // Account alias → profile (PLAN.md M17), the same on every environment.
     let accounts = state.local.load_settings().aws_accounts;
     if let Some(env) = &mut global {
+        let (_, scope_id) = state.env_location(&EnvScope::Global)?;
         let profile = aws_profile(state, &EnvScope::Global, &env.name)?;
+        // The profile chosen for single values on this machine (PLAN.md M26).
+        let own = state.local.load_aws_secret_profiles(&scope_id, &env.name);
         let profiles = AwsProfiles {
             environment: profile.as_deref(),
             accounts: &accounts,
+            variables: &own,
         };
         secrets::fill_aws_secrets(env, true, profiles, &state.aws, aws).await?;
     }
     if let Some(env) = &mut collection {
         let scope = EnvScope::Collection { dir: dir_text };
+        let (_, scope_id) = state.env_location(&scope)?;
         let profile = aws_profile(state, &scope, &env.name)?;
+        let own = state.local.load_aws_secret_profiles(&scope_id, &env.name);
         let profiles = AwsProfiles {
             environment: profile.as_deref(),
             accounts: &accounts,
+            variables: &own,
         };
         secrets::fill_aws_secrets(env, false, profiles, &state.aws, aws).await?;
     }

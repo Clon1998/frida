@@ -278,6 +278,7 @@ Stored in the OS app data dir, never in the repo:
 - `history.sqlite`: request history.
 - Cookie jars per collection, in memory with optional persistence.
 - OAuth2 tokens, in memory, optionally persisted in the keychain.
+- `aws-secret-profiles.json`: the AWS profile of single secret values (M26), same keys as `env-overrides.json`.
 - `env-overrides.json`: local environment overrides (M24), `{scopeId: {envName: {varName: value}}}` with the same
   scope ids as the keychain (§4.4). Non-secret values only; secrets already live in the keychain.
 - Runtime variables (`bru.setVar`), in memory per collection and cleared on app restart. A "Clear runtime vars" button is available.
@@ -940,6 +941,22 @@ neighbour after closing, saved positions), `stores/tabs.test.ts` (the shared ord
 selects its collection, closing shows the neighbour, positions saved).
 *Status 2026-12-17: done.*
 
+### M26: AWS secret sources in a dialog (feedback round 9)
+- [ ] The secrets table shows an AWS source as a one-line summary with **Edit**; a dialog configures it: the type
+  (Secrets Manager, Cognito client secret, API Gateway key), its fields, the region, the profile and **Test**.
+- [ ] ARNs: every id field also takes the full ARN (secret, user pool, API key). The region comes from the ARN unless
+  one is set. Stored in the existing fields, so the file format is unchanged; `frida-run` reads them the same way.
+- [ ] Secrets Manager: an explicit choice between the whole secret (plain) and one field of a JSON secret. **Test**
+  reads the secret and offers its field names (never values) to pick from.
+- [ ] A profile per value, on this machine only (`aws-secret-profiles.json`, §4.6). Order: the value's own profile,
+  then the account alias mapping, then the environment's profile. It follows the environment on rename, duplicate,
+  move and delete.
+
+**Acceptance:** `frida-secrets` tests (ARN parsing for all three services, region from the ARN, JSON field names),
+`frida-core` tests (per-value profile wins over alias and environment), local state tests (saved, renamed, deleted),
+Playwright (configure each type in the dialog, test and pick a field, per-value profile). Manually: Patrick's real
+accounts (an ARN in another region, a JSON field, two profiles in one environment).
+
 ### Later (backlog, not scheduled)
 - Declarative assertions (Bruno `assert` style).
 - OpenAPI re-sync that preserves user edits.
@@ -1360,6 +1377,12 @@ Deviations from and clarifications of this plan, newest last.
   match the tab you look at. "Reopen closed tab" stays per collection (the active one).
 - **2026-12-17 (M24) "Open in Terminal" starts a fixed program with the folder as its only argument** (or working
   directory), never through a shell, so a folder name can't inject a command.
+- **2026-12-17 (M26) AWS sources get a dialog; ARNs and per-value profiles stay out of the format.** The inline
+  fields (up to five per cell) confused Patrick's team. ARNs go into the existing id fields (`secretId`,
+  `userPoolId`, `apiKeyId`), which Rust parses at fetch time, so files written before M26 stay valid and `frida-run`
+  needs no change. The per-value profile is personal (profile names differ per machine), so it is local state; the
+  account alias stays for teams that want one shared name. **Test** never sends secret values to the UI, only
+  whether reading worked and, for JSON secrets, the field names.
 
 ## 17. Testing strategy
 

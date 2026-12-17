@@ -107,6 +107,7 @@ fn profile(name: Option<&'static str>) -> AwsProfiles<'static> {
     AwsProfiles {
         environment: name,
         accounts: &NO_ACCOUNTS,
+        variables: &NO_ACCOUNTS,
     }
 }
 
@@ -256,6 +257,7 @@ async fn secrets_with_an_account_alias_use_that_accounts_profile() {
         AwsProfiles {
             environment: Some("dev"),
             accounts: &accounts,
+            variables: &BTreeMap::new(),
         },
         &aws,
         AwsFetch::Fetch,
@@ -288,6 +290,7 @@ async fn secrets_with_an_account_alias_use_that_accounts_profile() {
         AwsProfiles {
             environment: None,
             accounts: &accounts,
+            variables: &BTreeMap::new(),
         },
         &aws,
         AwsFetch::Fetch,
@@ -306,4 +309,90 @@ async fn disabled_aws_secrets_are_never_fetched() {
         .await
         .unwrap();
     assert_eq!(fake.calls.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn a_values_own_profile_wins_and_arns_give_the_region() {
+    let (fake, aws) = aws();
+    let mut e = Environment::new("dev");
+    e.variables = vec![
+        // An alias, but this machine chose another profile for this one value.
+        secret(
+            "clientSecret",
+            SecretSource::CognitoClientSecret {
+                user_pool_id: "arn:aws:cognito-idp:eu-west-1:111122223333:userpool/eu-west-1_AbC"
+                    .into(),
+                client_id: "app-client".into(),
+                region: None,
+                account: Some("shared-services".into()),
+            },
+        ),
+        // The environment's profile; the region from the API key's ARN.
+        secret(
+            "apiKey",
+            SecretSource::ApiGatewayKey {
+                api_key_id: "arn:aws:apigateway:us-east-1::/apikeys/key-id".into(),
+                region: None,
+                account: None,
+            },
+        ),
+    ];
+    let accounts = BTreeMap::from([("shared-services".to_string(), "shared-sso".to_string())]);
+    let own = BTreeMap::from([("clientSecret".to_string(), "mine".to_string())]);
+    fill_aws_secrets(
+        &mut e,
+        false,
+        AwsProfiles {
+            environment: Some("dev"),
+            accounts: &accounts,
+            variables: &own,
+        },
+        &aws,
+        AwsFetch::Fetch,
+    )
+    .await
+    .unwrap();
+    assert_eq!(e.variables[0].value.as_deref(), Some("cl1ent-s3cret"));
+    assert_eq!(e.variables[1].value.as_deref(), Some("ap1-key"));
+    let seen = fake.seen.lock().unwrap().clone();
+    assert!(
+        seen.contains(&("mine".into(), Some("eu-west-1".into()), "app-client".into())),
+        "{seen:?}"
+    );
+    assert!(
+        seen.contains(&("dev".into(), Some("us-east-1".into()), "key-id".into())),
+        "{seen:?}"
+    );
+}
+
+#[tokio::test]
+async fn checking_a_source_reports_the_region_and_json_fields_only() {
+    let (_, aws) = aws();
+    let check = frida_core::secrets::check_aws_source(
+        &SecretSource::AwsSecretsManager {
+            secret_id: "prod/db".into(),
+            json_key: None,
+            region: None,
+            account: None,
+        },
+        "dev",
+        &aws,
+    )
+    .await
+    .unwrap();
+    assert_eq!(check.fields, ["password"]);
+    assert_eq!(check.region, None);
+    // A field that isn't there is reported, so the dialog can say so before saving.
+    let missing = frida_core::secrets::check_aws_source(
+        &SecretSource::AwsSecretsManager {
+            secret_id: "prod/db".into(),
+            json_key: Some("user".into()),
+            region: Some("eu-central-1".into()),
+            account: None,
+        },
+        "dev",
+        &aws,
+    )
+    .await;
+    assert!(matches!(missing, Err(AwsError::MissingKey { .. })));
 }

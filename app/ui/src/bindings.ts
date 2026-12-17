@@ -242,6 +242,22 @@ export const commands = {
 	 *  environment doesn't have are dropped.
 	 */
 	setEnvOverrides: (scope: EnvScope, environment: string, overrides: { [key in string]: string }) => typedError<null, ApiError>(__TAURI_INVOKE("set_env_overrides", { scope, environment, overrides })),
+	/**
+	 *  The AWS profile chosen for single secret values of an environment on this machine
+	 *  (PLAN.md M26), by variable name.
+	 */
+	getAwsSecretProfiles: (scope: EnvScope, environment: string) => typedError<{ [key in string]: string }, ApiError>(__TAURI_INVOKE("get_aws_secret_profiles", { scope, environment })),
+	/**
+	 *  Chooses (or with `None` forgets) the AWS profile of one secret value. Local state only:
+	 *  profile names differ from machine to machine.
+	 */
+	setAwsSecretProfile: (scope: EnvScope, environment: string, variable: string, profile: string | null) => typedError<null, ApiError>(__TAURI_INVOKE("set_aws_secret_profile", { scope, environment, variable, profile })),
+	/**
+	 *  "Test" in the AWS source dialog: reads `source` once, with `profile` or else the profile the
+	 *  value would use when sending (its alias's, else the environment's). Returns the region and,
+	 *  for a JSON secret, its field names; never the value.
+	 */
+	checkAwsSource: (scope: EnvScope, environment: string, variable: string, source: SecretSource_Deserialize, profile: string | null) => typedError<AwsSourceCheck, ApiError>(__TAURI_INVOKE("check_aws_source", { scope, environment, variable, source, profile })),
 	getActiveEnvironments: (dir: string) => typedError<ActiveEnvironments, ApiError>(__TAURI_INVOKE("get_active_environments", { dir })),
 	/**  Selects an environment (`None` = no environment). */
 	setActiveEnvironment: (scope: EnvScope, name: string | null) => typedError<null, ApiError>(__TAURI_INVOKE("set_active_environment", { scope, name })),
@@ -592,6 +608,14 @@ export type AwsProfile = {
 	/**  Uses IAM Identity Center (SSO) login. */
 	sso: boolean,
 	region: string | null,
+};
+
+/**  What reading one AWS source showed (the dialog's "Test", PLAN.md M26). Never the value. */
+export type AwsSourceCheck = {
+	/**  The region the value was read in, `None` for the profile's. */
+	region: string | null,
+	/**  The field names, when the value is a JSON object (Secrets Manager). */
+	fields: string[],
 };
 
 /**

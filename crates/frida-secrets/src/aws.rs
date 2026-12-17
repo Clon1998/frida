@@ -165,6 +165,83 @@ impl AwsTarget {
     }
 }
 
+/// The parts of an ARN, `arn:<partition>:<service>:<region>:<account>:<resource>` (PLAN.md M26).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Arn {
+    pub service: String,
+    /// Empty for global resources.
+    pub region: String,
+    /// Empty for some services, e.g. API Gateway.
+    pub account: String,
+    pub resource: String,
+}
+
+/// Reads an ARN; `None` when `text` isn't one (then it is a plain id).
+pub fn parse_arn(text: &str) -> Option<Arn> {
+    // `splitn(6, ':')`: the resource itself may contain `:` (Secrets Manager: `secret:name-AbCd`).
+    let mut parts = text.trim().splitn(6, ':');
+    if parts.next()? != "arn" {
+        return None;
+    }
+    let _partition = parts.next()?;
+    let arn = Arn {
+        service: parts.next()?.to_string(),
+        region: parts.next()?.to_string(),
+        account: parts.next()?.to_string(),
+        resource: parts.next()?.to_string(),
+    };
+    (!arn.service.is_empty() && !arn.resource.is_empty()).then_some(arn)
+}
+
+/// What a secret source reads, built from what the user entered: an id or an ARN. Also returns
+/// the region the ARN names, which is used when the source sets none.
+pub fn secret_target(secret_id_or_arn: &str) -> (AwsTarget, Option<String>) {
+    let input = secret_id_or_arn.trim();
+    // `GetSecretValue` takes the ARN itself as the secret id.
+    let region = parse_arn(input)
+        .filter(|a| a.service == "secretsmanager")
+        .map(|a| a.region);
+    (
+        AwsTarget::Secret {
+            secret_id: input.to_string(),
+        },
+        region.filter(|r| !r.is_empty()),
+    )
+}
+
+/// See [`secret_target`]. `arn:aws:cognito-idp:<region>:<account>:userpool/<pool id>`.
+pub fn cognito_target(user_pool_id_or_arn: &str, client_id: &str) -> (AwsTarget, Option<String>) {
+    let input = user_pool_id_or_arn.trim();
+    let arn = parse_arn(input).filter(|a| a.service == "cognito-idp");
+    let user_pool_id = arn
+        .as_ref()
+        .and_then(|a| a.resource.strip_prefix("userpool/"))
+        .unwrap_or(input)
+        .to_string();
+    (
+        AwsTarget::CognitoClientSecret {
+            user_pool_id,
+            client_id: client_id.trim().to_string(),
+        },
+        arn.map(|a| a.region).filter(|r| !r.is_empty()),
+    )
+}
+
+/// See [`secret_target`]. `arn:aws:apigateway:<region>::/apikeys/<key id>`.
+pub fn api_gateway_target(api_key_id_or_arn: &str) -> (AwsTarget, Option<String>) {
+    let input = api_key_id_or_arn.trim();
+    let arn = parse_arn(input).filter(|a| a.service == "apigateway");
+    let api_key_id = arn
+        .as_ref()
+        .and_then(|a| a.resource.strip_prefix("/apikeys/"))
+        .unwrap_or(input)
+        .to_string();
+    (
+        AwsTarget::ApiGatewayKey { api_key_id },
+        arn.map(|a| a.region).filter(|r| !r.is_empty()),
+    )
+}
+
 /// Which value to read, and how.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AwsSecretRef {
@@ -296,6 +373,33 @@ impl AwsSecrets {
         if let Some(value) = self.cached(secret) {
             return value;
         }
+        let raw = self.fetch_raw(secret).await?;
+        pick(&raw, secret)
+    }
+
+    /// The field names of a JSON secret, for "pick a field" in the UI (PLAN.md M26). Never the
+    /// values. Empty when the secret isn't a JSON object.
+    pub async fn json_fields(&self, secret: &AwsSecretRef) -> Result<Vec<String>, AwsError> {
+        let raw = match self.cached_raw(secret) {
+            Some(raw) => raw,
+            None => self.fetch_raw(secret).await?,
+        };
+        Ok(match serde_json::from_str::<serde_json::Value>(&raw) {
+            Ok(serde_json::Value::Object(map)) => map.keys().cloned().collect(),
+            _ => Vec::new(),
+        })
+    }
+
+    /// The whole secret string from the cache, if fresh.
+    fn cached_raw(&self, secret: &AwsSecretRef) -> Option<String> {
+        let cache = self.cache.lock().expect("aws cache lock poisoned");
+        let (fetched, raw) = cache.get(&cache_key(secret))?;
+        let ttl = *self.ttl.read().expect("aws ttl lock poisoned");
+        (fetched.elapsed() < ttl).then(|| raw.clone())
+    }
+
+    /// Asks AWS for the whole secret string and caches it.
+    async fn fetch_raw(&self, secret: &AwsSecretRef) -> Result<String, AwsError> {
         let files = self.files();
         let proxy = self.proxy.read().expect("aws proxy lock poisoned").clone();
         let raw = self
@@ -317,7 +421,7 @@ impl AwsSecrets {
             .lock()
             .expect("aws cache lock poisoned")
             .insert(cache_key(secret), (Instant::now(), raw.clone()));
-        pick(&raw, secret)
+        Ok(raw)
     }
 
     /// Forgets cached values ("refresh secrets"), all or those of one profile.
@@ -654,6 +758,65 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn arns_give_the_id_and_the_region() {
+        let arn =
+            parse_arn("arn:aws:secretsmanager:eu-west-1:111122223333:secret:shop/dev/db-AbCdEf")
+                .unwrap();
+        assert_eq!(arn.service, "secretsmanager");
+        assert_eq!(arn.region, "eu-west-1");
+        assert_eq!(arn.account, "111122223333");
+        // The resource keeps its own colon.
+        assert_eq!(arn.resource, "secret:shop/dev/db-AbCdEf");
+        assert_eq!(parse_arn("shop/dev/db"), None);
+        assert_eq!(parse_arn("arn:aws"), None);
+
+        // Secrets Manager takes the ARN as it is; the region comes from it.
+        let (target, region) = secret_target(
+            " arn:aws:secretsmanager:eu-west-1:111122223333:secret:shop/dev/db-AbCdEf ",
+        );
+        assert_eq!(
+            target,
+            AwsTarget::Secret {
+                secret_id:
+                    "arn:aws:secretsmanager:eu-west-1:111122223333:secret:shop/dev/db-AbCdEf".into()
+            }
+        );
+        assert_eq!(region.as_deref(), Some("eu-west-1"));
+        assert_eq!(secret_target("shop/dev/db").1, None);
+
+        let (target, region) = cognito_target(
+            "arn:aws:cognito-idp:eu-central-1:111122223333:userpool/eu-central-1_AbC123",
+            " client ",
+        );
+        assert_eq!(
+            target,
+            AwsTarget::CognitoClientSecret {
+                user_pool_id: "eu-central-1_AbC123".into(),
+                client_id: "client".into()
+            }
+        );
+        assert_eq!(region.as_deref(), Some("eu-central-1"));
+        // A plain pool id: the region comes from its prefix later (`default_region`).
+        assert_eq!(cognito_target("eu-central-1_AbC123", "c").1, None);
+
+        let (target, region) = api_gateway_target("arn:aws:apigateway:us-east-1::/apikeys/a1b2c3");
+        assert_eq!(
+            target,
+            AwsTarget::ApiGatewayKey {
+                api_key_id: "a1b2c3".into()
+            }
+        );
+        assert_eq!(region.as_deref(), Some("us-east-1"));
+        // An ARN of another service is taken as an id (and will fail with "not found").
+        assert_eq!(
+            api_gateway_target("arn:aws:s3:::bucket").0,
+            AwsTarget::ApiGatewayKey {
+                api_key_id: "arn:aws:s3:::bucket".into()
+            }
+        );
+    }
+
     /// Counts calls, remembers the regions asked for, and answers from a fixed map keyed by
     /// the secret id, the Cognito client id or the API key id.
     struct FakeFetcher {
@@ -770,6 +933,28 @@ mod tests {
             aws.get(&secret("missing", None)).await,
             Err(AwsError::NotFound { .. })
         ));
+    }
+
+    #[tokio::test]
+    async fn json_field_names_come_from_the_cached_fetch_and_never_values() {
+        let fetcher = fake();
+        let aws = AwsSecrets::new(fetcher.clone());
+        let mut fields = aws.json_fields(&secret("json", None)).await.unwrap();
+        fields.sort();
+        assert_eq!(fields, ["password", "port"]);
+        // Reading a field afterwards uses the same fetch.
+        assert_eq!(
+            aws.get(&secret("json", Some("password"))).await.unwrap(),
+            "pw"
+        );
+        assert_eq!(fetcher.calls.load(Ordering::SeqCst), 1);
+        // A plain secret has no fields.
+        assert!(
+            aws.json_fields(&secret("plain", None))
+                .await
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[tokio::test]

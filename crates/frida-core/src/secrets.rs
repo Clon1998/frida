@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use frida_secrets::aws::{AwsSecretRef, AwsSecrets, AwsTarget};
+use frida_secrets::aws::{self, AwsSecretRef, AwsSecrets};
 use frida_secrets::{SecretKey, SecretStore};
 use sha2::{Digest, Sha256};
 
@@ -86,13 +86,16 @@ pub struct AwsProfiles<'a> {
     pub environment: Option<&'a str>,
     /// Account alias → local profile, for secrets with `account: <alias>`.
     pub accounts: &'a BTreeMap<String, String>,
+    /// Variable name → the profile chosen for that one value on this machine (PLAN.md M26).
+    /// Wins over the alias and the environment's profile.
+    pub variables: &'a BTreeMap<String, String>,
 }
 
 /// Fills the secret variables of `env` whose value comes from AWS: Secrets Manager, a Cognito
 /// app client secret or an API Gateway key (PLAN.md §9.1, M17).
 ///
-/// A secret with an account alias uses the profile mapped to that alias; the others use the
-/// environment's profile. A missing profile fails the send with
+/// A secret uses its own profile if one is chosen for it on this machine, else the profile
+/// mapped to its account alias, else the environment's profile. A missing profile fails the send with
 /// [`CoreError::AwsProfileRequired`] or [`CoreError::AwsAccountRequired`], so the UI can ask
 /// for it. With [`AwsFetch::CacheOnly`] missing values just stay unset.
 pub async fn fill_aws_secrets(
@@ -107,39 +110,34 @@ pub async fn fill_aws_secrets(
         let Some(source) = &var.source else {
             continue;
         };
-        let profile = match source.account() {
-            Some(alias) => match profiles.accounts.get(alias) {
-                Some(profile) => profile.as_str(),
-                None if mode == AwsFetch::CacheOnly => continue,
-                None => {
-                    return Err(CoreError::AwsAccountRequired {
-                        account: alias.to_string(),
-                        environment: env_name,
-                    });
-                }
-            },
-            None => match profiles.environment {
-                Some(profile) => profile,
-                None if mode == AwsFetch::CacheOnly => continue,
-                None => {
-                    return Err(CoreError::AwsProfileRequired {
-                        environment: env_name,
-                        global,
-                    });
-                }
-            },
+        // Which profile reads it: this value's own, else its account alias's, else the
+        // environment's. A missing one is an error (the UI then asks), except when only the
+        // cache is consulted.
+        let profile = if let Some(own) = profiles.variables.get(&var.name) {
+            Ok(own.as_str())
+        } else if let Some(alias) = source.account() {
+            profiles
+                .accounts
+                .get(alias)
+                .map(String::as_str)
+                .ok_or_else(|| CoreError::AwsAccountRequired {
+                    account: alias.to_string(),
+                    environment: env_name.clone(),
+                })
+        } else {
+            profiles
+                .environment
+                .ok_or_else(|| CoreError::AwsProfileRequired {
+                    environment: env_name.clone(),
+                    global,
+                })
         };
-        let secret = AwsSecretRef {
-            profile: profile.to_string(),
-            region: source.region().map(str::to_string),
-            target: aws_target(source),
-            json_key: match source {
-                SecretSource::AwsSecretsManager { json_key, .. } => {
-                    json_key.clone().filter(|k| !k.trim().is_empty())
-                }
-                _ => None,
-            },
+        let profile = match profile {
+            Ok(profile) => profile,
+            Err(_) if mode == AwsFetch::CacheOnly => continue,
+            Err(err) => return Err(err),
         };
+        let secret = aws_secret_ref(source, profile);
         let value = match mode {
             AwsFetch::Fetch => Some(aws.get(&secret).await),
             AwsFetch::CacheOnly => aws.cached(&secret),
@@ -159,24 +157,57 @@ pub async fn fill_aws_secrets(
     Ok(())
 }
 
-/// What `source` reads from AWS.
-fn aws_target(source: &SecretSource) -> AwsTarget {
-    match source {
-        SecretSource::AwsSecretsManager { secret_id, .. } => AwsTarget::Secret {
-            secret_id: secret_id.trim().to_string(),
-        },
+/// What `source` reads from AWS with `profile`. Ids may be ARNs (PLAN.md M26): the region is
+/// the one set on the source, else the ARN's; with neither, `frida-secrets` falls back to the
+/// user pool id's prefix (Cognito) and then the profile's region.
+pub fn aws_secret_ref(source: &SecretSource, profile: &str) -> AwsSecretRef {
+    let (target, arn_region) = match source {
+        SecretSource::AwsSecretsManager { secret_id, .. } => aws::secret_target(secret_id),
         SecretSource::CognitoClientSecret {
             user_pool_id,
             client_id,
             ..
-        } => AwsTarget::CognitoClientSecret {
-            user_pool_id: user_pool_id.trim().to_string(),
-            client_id: client_id.trim().to_string(),
-        },
-        SecretSource::ApiGatewayKey { api_key_id, .. } => AwsTarget::ApiGatewayKey {
-            api_key_id: api_key_id.trim().to_string(),
+        } => aws::cognito_target(user_pool_id, client_id),
+        SecretSource::ApiGatewayKey { api_key_id, .. } => aws::api_gateway_target(api_key_id),
+    };
+    AwsSecretRef {
+        profile: profile.to_string(),
+        region: source.region().map(str::to_string).or(arn_region),
+        target,
+        json_key: match source {
+            SecretSource::AwsSecretsManager { json_key, .. } => {
+                json_key.clone().filter(|k| !k.trim().is_empty())
+            }
+            _ => None,
         },
     }
+}
+
+/// What reading one AWS source showed (the dialog's "Test", PLAN.md M26). Never the value.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AwsSourceCheck {
+    /// The region the value was read in, `None` for the profile's.
+    pub region: Option<String>,
+    /// The field names, when the value is a JSON object (Secrets Manager).
+    pub fields: Vec<String>,
+}
+
+/// Reads `source` with `profile` once, to check that it works: the value itself (so a missing
+/// JSON field is reported) and, for a JSON secret, its field names.
+pub async fn check_aws_source(
+    source: &SecretSource,
+    profile: &str,
+    aws: &AwsSecrets,
+) -> std::result::Result<AwsSourceCheck, frida_secrets::aws::AwsError> {
+    let secret = aws_secret_ref(source, profile);
+    let region = secret
+        .region
+        .clone()
+        .or_else(|| secret.target.default_region());
+    let fields = aws.json_fields(&secret).await?;
+    aws.get(&secret).await?;
+    Ok(AwsSourceCheck { region, fields })
 }
 
 /// Names of `env`'s secret variables that have a value in `store`. Blocking.
