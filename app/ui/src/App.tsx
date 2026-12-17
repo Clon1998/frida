@@ -4,6 +4,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppShell } from "@/components/workspace/AppShell";
 import { StartScreen } from "@/components/workspace/StartScreen";
 import { SettingsDialog } from "@/components/settings/SettingsDialog";
+import { CloneDialog } from "@/components/workspace/CloneDialog";
 import { UpdateDialog } from "@/components/update/UpdateDialog";
 import { commands, events } from "@/bindings";
 import { runBeforeQuit } from "@/lib/beforeQuit";
@@ -45,6 +46,8 @@ export default function App() {
       {/* Nothing while the last workspace opens again, so the start screen doesn't flash. */}
       {hasWorkspace ? <AppShell /> : !reopening && <StartScreen />}
       <SettingsDialog />
+      {/* Here, not in the start screen: cloning can open a workspace, which replaces it. */}
+      <CloneDialog />
       <UpdateDialog />
       <Toaster position="bottom-right" />
     </TooltipProvider>

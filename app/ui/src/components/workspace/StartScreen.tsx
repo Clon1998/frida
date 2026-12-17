@@ -1,5 +1,5 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import { FileArchive, FolderOpen, Pin, PinOff, Plus, Settings, X } from "lucide-react";
+import { FileArchive, FolderOpen, GitBranch, Pin, PinOff, Plus, Settings, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -57,12 +57,15 @@ export function StartScreen() {
         <h1 className="text-3xl font-semibold tracking-tight">Frida</h1>
         <p className="text-muted-foreground">Fast Request Inspector for Developer APIs</p>
       </div>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap justify-center gap-2">
         <Button onClick={() => void pickNew()}>
           <Plus /> New workspace…
         </Button>
         <Button variant="outline" onClick={() => void pickExisting()}>
           <FolderOpen /> Open workspace…
+        </Button>
+        <Button variant="outline" onClick={() => useDialogs.getState().openClone()}>
+          <GitBranch /> Clone from git…
         </Button>
         <Button variant="outline" onClick={() => useDialogs.getState().openArchiveImport(null, "")}>
           <FileArchive /> Import archive…
