@@ -11,7 +11,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { ConfirmDialog } from "@/components/workspace/ConfirmDialog";
 import { useGit } from "@/stores/git";
 
 /**
@@ -79,41 +78,65 @@ function Remotes({ dir }: { dir: string }) {
         <p className="text-sm text-muted-foreground">This repository has no remote yet.</p>
       ) : (
         <ul className="divide-y rounded-md border text-sm">
-          {remotes.map((r) => (
-            <li key={r.name} className="flex items-center gap-2 px-3 py-1.5">
-              <span className="shrink-0 font-medium">{r.name}</span>
-              <span
-                className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground"
-                title={r.url}
-              >
-                {r.url}
-              </span>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-7"
-                aria-label={`Edit ${r.name}`}
-                title="Edit"
-                onClick={() => {
-                  setEditing(r);
-                  setName(r.name);
-                  setUrl(r.url);
-                }}
-              >
-                <Pencil />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-7"
-                aria-label={`Remove ${r.name}`}
-                title="Remove"
-                onClick={() => setRemoving(r.name)}
-              >
-                <Trash2 />
-              </Button>
-            </li>
-          ))}
+          {remotes.map((r) =>
+            // Asked in the row, not in a second dialog on top of this one: stacked modals could
+            // swallow an Escape while closing and leave this dialog blocked.
+            removing === r.name ? (
+              <li key={r.name} className="flex flex-wrap items-center gap-2 px-3 py-1.5">
+                <span className="min-w-0 flex-1">
+                  Remove <span className="font-medium">{r.name}</span>? Commits and branches stay.
+                </span>
+                <Button variant="outline" size="sm" onClick={() => setRemoving(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => {
+                    setRemoving(null);
+                    if (editing?.name === r.name) startAdding();
+                    void run(dir, { kind: "removeRemote", name: r.name });
+                  }}
+                >
+                  Remove
+                </Button>
+              </li>
+            ) : (
+              <li key={r.name} className="flex items-center gap-2 px-3 py-1.5">
+                <span className="shrink-0 font-medium">{r.name}</span>
+                <span
+                  className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground"
+                  title={r.url}
+                >
+                  {r.url}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-7"
+                  aria-label={`Edit ${r.name}`}
+                  title="Edit"
+                  onClick={() => {
+                    setEditing(r);
+                    setName(r.name);
+                    setUrl(r.url);
+                  }}
+                >
+                  <Pencil />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-7"
+                  aria-label={`Remove ${r.name}`}
+                  title="Remove"
+                  onClick={() => setRemoving(r.name)}
+                >
+                  <Trash2 />
+                </Button>
+              </li>
+            ),
+          )}
         </ul>
       )}
 
@@ -154,19 +177,6 @@ function Remotes({ dir }: { dir: string }) {
           </Button>
         </DialogFooter>
       </form>
-
-      <ConfirmDialog
-        open={removing !== null}
-        title={`Remove the remote “${removing}”?`}
-        description="Commits and local branches stay. Only the connection and its remote-tracking branches are removed; you can add the remote again later."
-        confirmLabel="Remove"
-        destructive
-        onOpenChange={(o) => !o && setRemoving(null)}
-        onConfirm={() => {
-          if (removing) void run(dir, { kind: "removeRemote", name: removing });
-          if (editing?.name === removing) startAdding();
-        }}
-      />
     </>
   );
 }

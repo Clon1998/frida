@@ -69,3 +69,44 @@ test("clone from the collection menu adds the collections", async ({ app }) => {
   await dialog.getByRole("button", { name: "Not now" }).click();
   await expect(app.getByRole("dialog")).toHaveCount(0);
 });
+
+test("in the narrowest sidebar, Remotes stays reachable after adding the first remote", async ({
+  app,
+}) => {
+  // Patrick's report: after the first remote, "Add remote…" is gone and Remotes is only in the
+  // ⋯ menu, which the header row pushed out of a narrow sidebar (minimum window size).
+  await app.setViewportSize({ width: 800, height: 500 });
+  await openWorkspace(app);
+  await app.getByRole("tab", { name: "Git" }).click();
+  const more = app.getByRole("button", { name: "More git actions" });
+  const inSidebar = async () => {
+    const aside = await app.locator("aside").boundingBox();
+    for (const name of ["Open changes", "Fetch", "Pull", "Push", "More git actions"]) {
+      const box = await app.getByRole("button", { name, exact: true }).boundingBox();
+      expect(box && aside && box.x + box.width <= aside.x + aside.width, name).toBe(true);
+    }
+  };
+  await inSidebar();
+
+  // Start without a remote, like the report.
+  await more.click();
+  await app.getByRole("menuitem", { name: "Remotes…" }).click();
+  const dialog = app.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Remove origin" }).click();
+  await dialog.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(dialog.getByText("This repository has no remote yet.")).toBeVisible();
+  await app.keyboard.press("Escape");
+  await expect(app.locator("[role=dialog]")).toHaveCount(0);
+
+  await app.getByRole("button", { name: "Add remote…" }).click();
+  await dialog.getByLabel("Remote URL").fill("asd");
+  await dialog.getByRole("button", { name: "Add remote" }).click();
+  await expect(dialog.getByText("asd", { exact: true })).toBeVisible();
+  await app.keyboard.press("Escape");
+  await expect(app.locator("[role=dialog]")).toHaveCount(0);
+
+  await inSidebar();
+  await more.click();
+  await app.getByRole("menuitem", { name: "Remotes…" }).click();
+  await expect(dialog.getByText("asd", { exact: true })).toBeVisible();
+});

@@ -93,118 +93,128 @@ function RepoView({ dir, status, busy }: { dir: string; status: Status; busy: st
 
   return (
     <div className="flex min-h-0 flex-1 flex-col text-sm">
-      <div className="flex items-center gap-1 border-b px-2 py-1.5">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm" className="h-7 min-w-0 gap-1 px-1.5">
-              <GitBranch className="size-3.5" />
-              <span className="truncate">{status.branch ?? "detached HEAD"}</span>
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="max-h-80 w-64 overflow-auto">
-            <DropdownMenuLabel className="text-xs text-muted-foreground">
-              Switch branch
-            </DropdownMenuLabel>
-            {branches.map((b) => (
-              <DropdownMenuItem
-                key={b.name}
-                disabled={b.current}
-                onSelect={() => void run(dir, { kind: "switch", branch: b.name })}
-              >
-                {b.current ? <Check /> : <span className="size-4" />}
-                <span className="truncate">{b.name}</span>
-                {b.remote && <span className="ml-auto text-xs text-muted-foreground">remote</span>}
+      {/* Wraps in a narrow sidebar: branch and upstream state first, the buttons (which must stay
+          reachable, Remotes is in the last one) as one group on the next line. `grow`, not
+          `flex-1`: with a zero basis the row never wraps and the groups overlap. */}
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 border-b px-2 py-1.5">
+        <div className="flex min-w-0 grow items-center gap-1">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="sm" className="h-7 min-w-0 gap-1 px-1.5">
+                <GitBranch className="size-3.5" />
+                <span className="truncate">{status.branch ?? "detached HEAD"}</span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="max-h-80 w-64 overflow-auto">
+              <DropdownMenuLabel className="text-xs text-muted-foreground">
+                Switch branch
+              </DropdownMenuLabel>
+              {branches.map((b) => (
+                <DropdownMenuItem
+                  key={b.name}
+                  disabled={b.current}
+                  onSelect={() => void run(dir, { kind: "switch", branch: b.name })}
+                >
+                  {b.current ? <Check /> : <span className="size-4" />}
+                  <span className="truncate">{b.name}</span>
+                  {b.remote && (
+                    <span className="ml-auto text-xs text-muted-foreground">remote</span>
+                  )}
+                </DropdownMenuItem>
+              ))}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => setCreatingBranch(true)}>
+                <Plus /> New branch…
               </DropdownMenuItem>
-            ))}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => setCreatingBranch(true)}>
-              <Plus /> New branch…
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <div className="flex-1" />
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-7"
-          title="Open the changes tab"
-          aria-label="Open changes"
-          onClick={() => openChanges(dir)}
-        >
-          <GitCompare />
-        </Button>
-        {hasRemote ? (
-          <span
-            className="text-xs text-muted-foreground tabular-nums"
-            title={status.upstream ? `Compared with ${status.upstream} (as of the last fetch)` : ""}
-          >
-            {status.upstream ? `↑${status.ahead} ↓${status.behind}` : "no upstream"}
-          </span>
-        ) : (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 px-1.5 text-xs text-muted-foreground"
-            title="This repository has no remote yet"
-            onClick={() => setEditingRemotes(true)}
-          >
-            Add remote…
-          </Button>
-        )}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-7"
-          title="Fetch"
-          aria-label="Fetch"
-          disabled={busy !== null}
-          onClick={() => void run(dir, { kind: "fetch" })}
-        >
-          <RefreshCw className={cn(busy === "fetch" && "animate-spin")} />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-7"
-          title="Pull (fast-forward only)"
-          aria-label="Pull"
-          disabled={busy !== null || !status.upstream}
-          onClick={() => void run(dir, { kind: "pull" })}
-        >
-          {busy === "pull" ? <Loader2 className="animate-spin" /> : <ArrowDown />}
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-7"
-          title="Push"
-          aria-label="Push"
-          disabled={busy !== null || status.noCommits}
-          onClick={() => void run(dir, { kind: "push" })}
-        >
-          {busy === "push" ? <Loader2 className="animate-spin" /> : <ArrowUp />}
-        </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {hasRemote ? (
+            <span
+              className="shrink-0 text-xs text-muted-foreground tabular-nums"
+              title={
+                status.upstream ? `Compared with ${status.upstream} (as of the last fetch)` : ""
+              }
+            >
+              {status.upstream ? `↑${status.ahead} ↓${status.behind}` : "no upstream"}
+            </span>
+          ) : (
             <Button
               variant="ghost"
-              size="icon"
-              className="size-7"
-              title="More"
-              aria-label="More git actions"
+              size="sm"
+              className="h-6 px-1.5 text-xs text-muted-foreground"
+              title="This repository has no remote yet"
+              onClick={() => setEditingRemotes(true)}
             >
-              <MoreHorizontal />
+              Add remote…
             </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={() => setEditingRemotes(true)}>
-              <Server /> Remotes…
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => void openTerminal(dir)}>
-              <SquareTerminal /> Open in Terminal
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+          )}
+        </div>
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7"
+            title="Open the changes tab"
+            aria-label="Open changes"
+            onClick={() => openChanges(dir)}
+          >
+            <GitCompare />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7"
+            title="Fetch"
+            aria-label="Fetch"
+            disabled={busy !== null}
+            onClick={() => void run(dir, { kind: "fetch" })}
+          >
+            <RefreshCw className={cn(busy === "fetch" && "animate-spin")} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7"
+            title="Pull (fast-forward only)"
+            aria-label="Pull"
+            disabled={busy !== null || !status.upstream}
+            onClick={() => void run(dir, { kind: "pull" })}
+          >
+            {busy === "pull" ? <Loader2 className="animate-spin" /> : <ArrowDown />}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7"
+            title="Push"
+            aria-label="Push"
+            disabled={busy !== null || status.noCommits}
+            onClick={() => void run(dir, { kind: "push" })}
+          >
+            {busy === "push" ? <Loader2 className="animate-spin" /> : <ArrowUp />}
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-7"
+                title="More"
+                aria-label="More git actions"
+              >
+                <MoreHorizontal />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => setEditingRemotes(true)}>
+                <Server /> Remotes…
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => void openTerminal(dir)}>
+                <SquareTerminal /> Open in Terminal
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
 
       <div className="flex flex-col gap-2 border-b p-2">
