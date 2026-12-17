@@ -1,0 +1,118 @@
+---
+title: Authentication and OAuth2
+description: Set auth once for a collection, keep credentials out of git, and get OAuth2 tokens with client credentials, the authorization code flow or the Cognito preset.
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+import Screenshot from "../../../components/Screenshot.astro";
+
+Auth is set on the **Auth** tab of a collection, a folder or a request. Set it once on the
+collection; folders and requests use **Inherit from parent** by default, so every request gets it.
+Override it where something differs, for example **No auth** on a public health check.
+
+## Pick a scheme
+
+| Scheme | What Frida sends |
+|---|---|
+| Basic auth | `Authorization: Basic …` from a username and password |
+| Bearer token | `Authorization: Bearer <token>` |
+| API key | A header or query parameter with the name and value you choose |
+| OAuth 2.0 | A token from your identity provider, fetched and refreshed for you (below) |
+
+Schemes can be combined: **Add API key** under the first scheme sends, for example, an OAuth2 token
+*and* an `x-api-key` header.
+
+<Aside type="tip" title="Keep credentials out of the file">
+  The auth is saved in the YAML file, so type variables, not values: `{{clientId}}` and
+  `{{clientSecret}}`, with `clientSecret` marked as a **secret** in the environment. The file then
+  holds no credentials, and each environment can use its own client. See
+  [Environments, secrets and local values](../environments/).
+</Aside>
+
+## OAuth2: client credentials
+
+The usual choice for service-to-service APIs: no user, no browser.
+
+<Steps>
+
+1. Choose **OAuth 2.0** and the grant type **Client credentials**.
+
+2. Fill in the **Token URL**, **Client ID**, **Client secret** and, if your provider needs it,
+   the **Scope** (several scopes separated by spaces).
+
+3. Click **Get new token**. The token appears below with its environment, token URL and expiry.
+
+4. Send any request. Frida puts the token in the `Authorization: Bearer` header.
+
+</Steps>
+
+If the provider rejects the client (`invalid_client`), switch **Client authentication** from
+**Basic auth header** to **In the request body**: providers differ in where they expect the client
+id and secret.
+
+## OAuth2: authorization code with PKCE
+
+For APIs that act on behalf of a user who logs in.
+
+<Steps>
+
+1. Choose the grant type **Authorization code**. Fill in the **Authorization URL**, **Token URL**,
+   **Client ID** and **Scope**. Leave **Use PKCE** on; add the client secret only if your provider
+   requires one.
+
+2. Leave **Redirect URI** at `http://127.0.0.1:{port}/callback` if your provider accepts any
+   loopback port: Frida then picks a free one. If the provider needs the exact URI registered,
+   set a fixed port, for example `http://127.0.0.1:53682/callback`, and register that.
+
+3. Click **Get new token**. Frida opens your browser on the login page and waits
+   (**Waiting… Cancel**). After you log in, the browser shows that you can return to Frida, and
+   the token is there.
+
+</Steps>
+
+The **Password** grant also exists, for older providers: it takes the user's **Username** and
+**Password** directly. Make the password a secret variable.
+
+## AWS Cognito
+
+Choose the **AWS Cognito** preset and enter the **User pool domain** (the prefix, such as
+`shop-auth`, or a custom domain such as `auth.example.com`) and the **Region**. Frida fills in the
+token and authorization URLs.
+
+<Screenshot name="auth" alt="The OAuth 2.0 settings of a collection with the AWS Cognito preset, client credentials, and a fetched token for the local environment." />
+
+The client secret can come straight from Cognito: make `clientSecret` a secret with the source
+**AWS · Cognito client secret** (user pool id and app client id). Frida reads it with your AWS
+profile, so nobody has to copy it around. See [Secrets from AWS](../aws/).
+
+## Where the token goes
+
+**Send token in** defaults to the `Authorization` header with the prefix `Bearer`. Change the
+header name or prefix for APIs that want something else (an empty prefix sends the bare token),
+or choose **Query** to send it as a URL parameter.
+
+## Tokens
+
+- Tokens are kept in memory and refreshed before they expire (with the refresh token if the
+  provider sent one). After a restart, Frida fetches a new one on the next send.
+- A token is shared by every request with the same token URL, client, scope, grant and user, so a
+  collection fetches it once, not once per request.
+- **Get new token** uses the auth as you see it, including edits you haven't saved yet.
+- **Show tokens** lists the tokens for this item with the active environments, then the others.
+  **Copy** copies the raw token, **Decode** shows its JWT claims (scopes, expiry, audience),
+  **Clear** throws it away. **Clear all tokens** forces a fresh login everywhere.
+
+## When a token request fails
+
+Open the console (<kbd>Cmd/Ctrl</kbd>+<kbd>J</kbd>). Every token request is listed there as it
+went over the wire, failed ones with the provider's answer (`invalid_scope`, `invalid_client`,
+`unauthorized_client`, …). Secret values are shown as `***`. The
+[troubleshooting page](../../troubleshooting/#oauth2) lists the common causes.
+
+## On CI
+
+`frida-run` fetches OAuth2 tokens like the app, with the client credentials and password grants.
+The authorization code flow needs a person and a browser, so on CI use client credentials, or a
+token passed in as a secret.
+
+Not supported yet: Digest, NTLM, AWS Signature V4 and client certificates (mutual TLS).

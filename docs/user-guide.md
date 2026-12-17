@@ -125,6 +125,7 @@ machine, because profile names differ between people. A secret can instead name 
 the file for everyone; each person picks the profile for it once (Frida asks, and Settings → AWS → Accounts lists
 them). Values are cached in memory for 15 minutes (Settings → AWS). If an SSO session has expired, the error shows
 the `aws sso login --profile …` command to run; if access is denied, it names the IAM permission that's missing.
+Setup, several accounts and an example IAM policy: [Secrets from AWS](https://clon1998.github.io/frida/how-to/aws/).
 
 ## Auth
 
@@ -136,6 +137,9 @@ the collection.
   Frida opens your browser and waits for the redirect on `127.0.0.1`. There is a **Cognito** preset that fills the
   URLs from the user pool domain and region.
 - Schemes can be combined, for example OAuth2 plus an API key header.
+
+Step by step, with the Cognito preset and common errors:
+[Authentication and OAuth2](https://clon1998.github.io/frida/how-to/auth/).
 
 Tokens are cached in memory and refreshed before they expire. **Get new token** uses the auth as you see it,
 including changes you haven't saved. **Show tokens** lists the cached tokens: first the ones the request (or folder,

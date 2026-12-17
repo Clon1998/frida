@@ -48,6 +48,8 @@ export default defineConfig({
             doc("guides/user-guide"),
             { label: "Working with git", slug: "how-to/git" },
             { label: "Environments & local values", slug: "how-to/environments" },
+            { label: "Authentication & OAuth2", slug: "how-to/auth" },
+            { label: "Secrets from AWS", slug: "how-to/aws" },
             doc("guides/teams"),
             doc("guides/scripting"),
             doc("guides/cli"),
@@ -65,7 +67,7 @@ export default defineConfig({
         },
         {
           label: "About",
-          items: [doc("security"), doc("faq"), doc("changelog")],
+          items: [doc("troubleshooting"), doc("security"), doc("faq"), doc("changelog")],
         },
       ],
     }),

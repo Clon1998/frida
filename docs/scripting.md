@@ -151,6 +151,107 @@ test("returns the order", async () => {
 | `dayjs` | [dayjs](https://day.js.org/) 1.11 (core, no plugins). |
 | `JSON`, `Date`, `Math`, `RegExp`, `Promise`, `Map`, `Set`, typed arrays, ... | Standard JavaScript. |
 
+## Recipes
+
+Common tasks, each with the script that solves it. Scripts go into the **Pre-request** or
+**Post-response** part of the **Script** tab, tests into the **Tests** tab. On a folder or the
+collection, a script runs for every request below it.
+
+### Log in once and reuse the token
+
+If your API's login is standard OAuth2, use the [OAuth2 auth](https://clon1998.github.io/frida/how-to/auth/)
+instead: it fetches and refreshes tokens by itself. For a custom login endpoint, store the token
+from the login response:
+
+```js
+// Login request, post-response script
+fri.setVar("token", res.body.access_token);
+```
+
+Then set the collection's auth to **Bearer token** with `{{token}}`. Runtime variables live until
+the app restarts, so send the login request again after a restart (or put it first in a run).
+
+### Pass a value from one response to the next request
+
+```js
+// "Create order", post-response script
+fri.setVar("orderId", res.body.id);
+```
+
+The next request uses it in its URL: `{{baseUrl}}/orders/{{orderId}}`. The variables inspector
+shows the current value.
+
+### Fresh test data on every send
+
+Dynamic variables need no script: `{{$uuid}}`, `{{$randomEmail}}`, `{{$timestamp}}` and the
+others are generated per send. For anything more specific, set the body in a pre-request script:
+
+```js
+// Pre-request script on a request with a JSON body
+const body = req.getBody();
+body.orderNumber = `T-${Date.now()}`;
+body.deliveryDate = dayjs().add(3, "day").format("YYYY-MM-DD");
+req.setBody(body);
+```
+
+### Sign a request
+
+Some APIs want an HMAC of the body in a header. Keep the key a secret variable:
+
+```js
+// Pre-request script
+const body = req.getBody({ raw: true }) ?? "";
+const signature = crypto.hmacSHA256(body, fri.getEnvVar("signingKey"));
+req.setHeader("X-Signature", signature);
+```
+
+### Look something up before sending
+
+```js
+// Pre-request script: find the customer's id by e-mail
+const lookup = await fri.sendRequest({
+  method: "GET",
+  url: fri.interpolate("{{baseUrl}}/customers?email={{customerEmail}}"),
+  headers: { Authorization: `Bearer ${fri.getVar("token")}` },
+});
+fri.setVar("customerId", lookup.data[0].id);
+```
+
+`fri.sendRequest` uses the collection's TLS settings and cookies, and shows up in the console.
+
+### Checks for every request
+
+Tests on the collection run after every request in it:
+
+```js
+// Collection, Tests tab
+test("no server error", () => expect(res.status).to.be.below(500));
+test("answers within 2 s", () => expect(res.responseTime).to.be.below(2000));
+```
+
+### Control a collection run
+
+```js
+// Pre-request script: never run the cleanup against production
+if (fri.getEnvName() === "prod") fri.runner.skipRequest();
+```
+
+```js
+// "Check export status", post-response script: poll until the export is done
+const tries = (fri.getVar("exportTries") ?? 0) + 1;
+fri.setVar("exportTries", tries);
+if (res.body.status !== "done" && tries < 10) {
+  await fri.sleep(2000);
+  fri.setNextRequest("Check export status");
+} else {
+  fri.deleteVar("exportTries");
+}
+```
+
+`fri.setNextRequest(name)` continues the run with that request instead of the next one, `null`
+ends the run, and `fri.runner.stopExecution()` stops after the current request. Outside a run
+(a single send), these do nothing. `frida-run` follows them the same way on CI.
+
 ## Not supported (yet)
 
 Calling these throws an error that says so:

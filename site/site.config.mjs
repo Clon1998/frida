@@ -19,6 +19,7 @@ export const DOCS = [
   { file: "architecture.md", slug: "contributing/architecture", label: "Architecture" },
   { file: "development.md", slug: "contributing/development", label: "Development" },
   { file: "releasing.md", slug: "contributing/releasing", label: "Releasing" },
+  { file: "troubleshooting.md", slug: "troubleshooting", label: "Troubleshooting" },
   { file: "security.md", slug: "security", label: "Security & privacy" },
   { file: "faq.md", slug: "faq", label: "FAQ" },
   { file: "CHANGELOG.md", slug: "changelog", label: "Changelog" },

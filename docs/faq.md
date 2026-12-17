@@ -53,6 +53,11 @@ stay on each machine (or come from AWS). See [Using Frida in a team](teams.md).
 Yes, with `frida-run`: JUnit or JSON reports, exit codes for pass/fail, secrets from environment variables. See
 [frida-run](cli.md).
 
+## Something doesn't work. Where do I start?
+
+[Troubleshooting](troubleshooting.md) covers variables, the keychain, certificates, proxies, OAuth2, AWS, git and
+installing.
+
 ## Where do I report a bug or ask for a feature?
 
 In [GitHub Issues](https://github.com/Clon1998/frida/issues). For a bug, the version (Settings → Updates), your OS

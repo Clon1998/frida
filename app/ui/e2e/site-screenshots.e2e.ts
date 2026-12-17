@@ -190,6 +190,86 @@ test("all collections with one tab bar", async ({ app }) => {
   await shoot(app, "all-collections");
 });
 
+test("OAuth2 with the Cognito preset and a fetched token", async ({ app }) => {
+  await openWorkspace(app);
+  await useEnvironment(app, "local");
+  // The client id and secret the auth refers to, so they don't show as unresolved.
+  await app.getByTitle("Environments", { exact: true }).click();
+  await app.getByRole("menuitem", { name: /Configure collection environments/ }).click();
+  await app.getByPlaceholder("Add variable").click();
+  await app.keyboard.type("clientId");
+  await app.keyboard.press("Tab");
+  await app.keyboard.type("4tq1example");
+  await app.getByRole("tab", { name: /^Secrets/ }).click();
+  await app.getByPlaceholder("Add secret").click();
+  await app.keyboard.type("clientSecret");
+  await app
+    .locator("tr", { has: app.locator('input[value="clientSecret"]') })
+    .getByPlaceholder("unset")
+    .fill("example-secret");
+  await app.getByRole("main").getByRole("button", { name: "Save", exact: true }).click();
+  await expect(app.getByText('Saved "local"')).toBeVisible();
+  await app.getByRole("button", { name: "Collection settings" }).click();
+  await app.getByRole("tab", { name: "Auth" }).click();
+  const panel = app.getByRole("tabpanel");
+  await panel.getByRole("combobox").first().click();
+  await app.getByRole("option", { name: "OAuth 2.0" }).click();
+  await panel.getByRole("group", { name: "Preset" }).getByRole("combobox").click();
+  await app.getByRole("option", { name: "AWS Cognito" }).click();
+  await panel
+    .getByRole("group", { name: "User pool domain" })
+    .getByRole("textbox")
+    .fill("shop-auth");
+  await panel.getByRole("group", { name: "Region" }).getByRole("textbox").fill("eu-central-1");
+  for (const [field, value] of [
+    ["Client ID", "{{clientId}}"],
+    ["Client secret", "{{clientSecret}}"],
+    ["Scope", "orders/read orders/write"],
+  ]) {
+    await panel.getByRole("group", { name: field }).locator(".cm-content").click();
+    await app.keyboard.type(value);
+  }
+  await panel.getByRole("button", { name: "Get new token" }).click();
+  await expect(panel.getByTestId("oauth-token")).toHaveCount(1);
+  await expect(app.getByText("New token received")).toBeVisible();
+  await expect(app.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 10_000 });
+  await panel.getByTestId("oauth-token").scrollIntoViewIfNeeded();
+  await shoot(app, "auth");
+});
+
+test("secrets from AWS", async ({ app }) => {
+  // Wider than the other shots, so the source fields aren't cut off.
+  await app.setViewportSize({ width: 1600, height: 760 });
+  await openWorkspace(app);
+  await app.getByTitle("Environments", { exact: true }).click();
+  await app.getByRole("menuitem", { name: /Configure collection environments/ }).click();
+  await app.getByRole("tab", { name: /^Secrets/ }).click();
+  const secret = async (name: string, source: string, fields: [string, string][]) => {
+    await app.getByPlaceholder("Add secret").click();
+    await app.keyboard.type(name);
+    const row = app.locator("tr", { has: app.locator(`input[value="${name}"]`) });
+    await row.getByLabel("Secret source").click();
+    await app.getByRole("option", { name: source }).click();
+    for (const [placeholder, value] of fields) await row.getByPlaceholder(placeholder).fill(value);
+  };
+  await secret("dbPassword", "AWS · Secrets Manager", [
+    ["secret id or ARN", "shop/dev/orders-db"],
+    ["JSON key (optional)", "password"],
+  ]);
+  await secret("clientSecret", "AWS · Cognito client secret", [
+    ["user pool id (eu-central-1_…)", "eu-central-1_AbC123"],
+    ["app client id", "4tq1example"],
+  ]);
+  await secret("apiKey", "AWS · API Gateway key", [
+    ["API key id", "a1b2c3d4e5"],
+    ["account (optional)", "shared-services"],
+  ]);
+  await app.getByRole("main").getByRole("button", { name: "Save", exact: true }).click();
+  await expect(app.getByText('Saved "local"')).toBeVisible();
+  await expect(app.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 10_000 });
+  await shoot(app, "aws-secrets");
+});
+
 /**
  * The picture link previews show (Slack, LinkedIn, X…): 1200×630, the logo and claim next to a
  * crop of the app in dark mode.

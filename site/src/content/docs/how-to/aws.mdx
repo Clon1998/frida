@@ -1,0 +1,122 @@
+---
+title: Secrets from AWS
+description: Read secret values from AWS Secrets Manager, Cognito app clients and API Gateway keys with your own AWS profile, across several accounts.
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+import Screenshot from "../../../components/Screenshot.astro";
+
+If your secrets already live in AWS, Frida can read them there instead of everyone copying them
+into their keychain. The environment file only says *where* a value is; each person reads it with
+their own AWS profile, and nothing is stored in the repository.
+
+## Sources
+
+| Source | What you enter | What Frida reads | IAM permission |
+|---|---|---|---|
+| Secrets Manager | Secret id or ARN, optionally a JSON key | The secret string, or one key of a JSON secret | `secretsmanager:GetSecretValue` |
+| Cognito client secret | User pool id and app client id | The app client's secret, for OAuth2 client credentials | `cognito-idp:DescribeUserPoolClient` |
+| API Gateway key | API key id | The key's value, for an `x-api-key` header | `apigateway:GET` |
+
+<Screenshot name="aws-secrets" alt="The Secrets tab of an environment with three secrets from AWS: Secrets Manager with a JSON key, a Cognito client secret and an API Gateway key with an account alias." />
+
+## Set it up
+
+<Steps>
+
+1. **Have an AWS profile.** Frida uses the profiles of the AWS CLI (`~/.aws/config` and
+   `~/.aws/credentials`), including SSO profiles. Other file locations can be set in
+   **Settings → AWS**.
+
+2. **Add the secret.** In the environment editor, open the **Secrets** tab, add a secret and
+   choose its **Source**: *AWS · Secrets Manager*, *AWS · Cognito client secret* or
+   *AWS · API Gateway key*. Fill in the fields. **Region** is optional: Frida uses the profile's
+   region, and for Cognito the region in the user pool id (`eu-central-1_…`).
+
+3. **Pick the profile.** Choose the **AWS profile** above the table, or just send a request: Frida
+   asks the first time it needs one. The choice is stored on your machine, because profile names
+   differ from person to person.
+
+4. **Use it** like any variable: `{{dbPassword}}`, `{{clientSecret}}`, `{{apiKey}}`.
+
+</Steps>
+
+The file only records the source, never the value:
+
+```yaml title="environments/dev.yaml"
+variables:
+  - name: dbPassword
+    secret: true
+    source:
+      type: aws-secrets-manager
+      secretId: shop/dev/orders-db
+      jsonKey: password
+```
+
+## Several AWS accounts
+
+Secrets are often spread over accounts: the API key in the service's account, a shared client
+secret in a central one. Give a secret an **account** alias, such as `shared-services`. The alias
+is saved in the file, so it is the same for everyone; each person maps it to one of their profiles
+once. Frida asks the first time, and **Settings → AWS → Accounts** lists the mappings. Secrets
+without an alias use the environment's profile.
+
+## Caching and refreshing
+
+Values are fetched when a request needs them and kept in memory for 15 minutes (change it in
+**Settings → AWS**). After rotating a secret, click **Refresh secrets** in the environment editor,
+or **Forget fetched secrets** in the settings, and the next send fetches it again. Values are never
+written to disk.
+
+## When it fails
+
+- **The SSO session expired.** The error shows the command to run, such as
+  `aws sso login --profile shop-dev`, with a copy button. Run it in a terminal and send again;
+  Frida never logs in for you.
+- **Access denied.** The error names the IAM permission the profile is missing (see the table
+  above). A secret encrypted with your own KMS key also needs `kms:Decrypt` on that key.
+- **Not found.** Check the region: the secret may be in another one than the profile's. Set
+  **Region** on the secret.
+- **The profile isn't listed.** Frida reads the default AWS CLI files; point **Settings → AWS** to
+  yours if they are elsewhere.
+
+A policy for a role that reads all three kinds:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "secretsmanager:GetSecretValue",
+      "Resource": "arn:aws:secretsmanager:eu-central-1:111122223333:secret:shop/dev/*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "cognito-idp:DescribeUserPoolClient",
+      "Resource": "arn:aws:cognito-idp:eu-central-1:111122223333:userpool/eu-central-1_AbC123"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "apigateway:GET",
+      "Resource": "arn:aws:apigateway:eu-central-1::/apikeys/a1b2c3d4e5"
+    }
+  ]
+}
+```
+
+<Aside type="note" title="Proxy">
+  AWS calls go through the proxy from **Settings → Network**, like your requests.
+</Aside>
+
+## On CI
+
+`frida-run` reads the same sources. It uses `--aws-profile`, else `AWS_PROFILE`, else `default`;
+plain credentials (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`) and a CI's OIDC role work too.
+Map account aliases with `--aws-account shared-services=ci-shared`. A value passed as
+`FRIDA_SECRET_<name>` wins over the AWS source. See [frida-run](../../guides/cli/).
+
+## Related
+
+- [Authentication and OAuth2](../auth/): the Cognito preset that uses a Cognito client secret.
+- [Environments, secrets and local values](../environments/).
