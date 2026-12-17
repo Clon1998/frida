@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use frida_core::http::{self, CookieView};
-use frida_core::local_state::CollectionState;
+use frida_core::local_state::{CollectionState, EnvOverrides};
 use frida_core::model::Environment;
 use frida_core::secrets;
 use frida_core::storage;
@@ -19,12 +19,14 @@ use tauri::State;
 use crate::error::{ApiError, ApiResult, ErrorCode, blocking};
 use crate::state::{AppState, EnvScope, SecretBackend};
 
-/// An environment plus which of its secrets have a value (the values themselves stay hidden).
+/// An environment plus which of its secrets have a value (the values themselves stay hidden)
+/// and this machine's local values (PLAN.md M24). `environment` holds the file's values.
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct EnvironmentInfo {
     pub environment: Environment,
     pub set_secrets: Vec<String>,
+    pub overrides: EnvOverrides,
 }
 
 #[tauri::command]
@@ -35,11 +37,14 @@ pub async fn list_environments(
 ) -> ApiResult<Vec<EnvironmentInfo>> {
     let (dir, scope_id) = state.env_location(&scope)?;
     let store = state.secrets.store();
+    let local = state.local.clone();
     blocking(move || {
         let infos = storage::list_environments(&dir)?
             .into_iter()
             .map(|environment| EnvironmentInfo {
                 set_secrets: secrets::set_secret_names(&environment, &scope_id, store.as_ref()),
+                overrides: environment
+                    .applicable_overrides(&local.load_env_overrides(&scope_id, &environment.name)),
                 environment,
             })
             .collect();
@@ -72,6 +77,9 @@ pub async fn save_environment(
     let (dir, scope_id) = state.env_location(&scope)?;
     storage::save_environment(&dir, &original_name, &environment)?;
     if environment.name != original_name {
+        state
+            .local
+            .rename_env_overrides(&scope_id, &original_name, &environment.name)?;
         // A renamed active environment stays selected under its new name.
         if active_name(&state, &scope)?.as_deref() == Some(original_name.as_str()) {
             set_active(&state, scope.clone(), Some(environment.name.clone()))?;
@@ -101,9 +109,11 @@ pub async fn duplicate_environment(
 ) -> ApiResult<String> {
     let (dir, scope_id) = state.env_location(&scope)?;
     let store = state.secrets.store();
+    let local = state.local.clone();
     blocking(move || {
         let copy = storage::duplicate_environment(&dir, &name)?;
         secrets::copy_env_secrets(&copy, &name, &scope_id, store.as_ref())?;
+        local.copy_env_overrides((&scope_id, &name), (&scope_id, &copy.name))?;
         Ok(copy.name)
     })
     .await
@@ -164,6 +174,7 @@ pub async fn transfer_environment(
     let (to_dir, to_id) = state.env_location(&to)?;
     let store = state.secrets.store();
     let moved_name = name.clone();
+    let (overrides_from, overrides_to) = (from_id.clone(), to_id.clone());
     let added = blocking(move || {
         Ok(secrets::transfer_environment(
             &name,
@@ -180,8 +191,16 @@ pub async fn transfer_environment(
         )?)
     })
     .await?;
-    if mode == secrets::TransferMode::Move && active_name(&state, &from)? == Some(moved_name) {
-        set_active(&state, from, None)?;
+    state
+        .local
+        .copy_env_overrides((&overrides_from, &moved_name), (&overrides_to, &added.name))?;
+    if mode == secrets::TransferMode::Move {
+        state
+            .local
+            .delete_env_overrides(&overrides_from, &moved_name)?;
+        if active_name(&state, &from)? == Some(moved_name) {
+            set_active(&state, from, None)?;
+        }
     }
     Ok(added.name)
 }
@@ -202,6 +221,7 @@ pub async fn delete_environment(
         )
     })?;
     storage::delete_environment(&dir, &name)?;
+    state.local.delete_env_overrides(&scope_id, &name)?;
     if active_name(&state, &scope)? == Some(name) {
         set_active(&state, scope, None)?;
     }
@@ -214,6 +234,30 @@ pub async fn delete_environment(
         )?)
     })
     .await
+}
+
+/// Replaces this machine's local values of environment `environment` (PLAN.md M24). They go
+/// to local state, never to the environment file; overrides of secrets or of variables the
+/// environment doesn't have are dropped.
+#[tauri::command]
+#[specta::specta]
+pub fn set_env_overrides(
+    state: State<'_, AppState>,
+    scope: EnvScope,
+    environment: String,
+    overrides: EnvOverrides,
+) -> ApiResult<()> {
+    let (dir, scope_id) = state.env_location(&scope)?;
+    let env = storage::find_environment(&dir, &environment)?.ok_or_else(|| {
+        ApiError::new(
+            ErrorCode::NotFound,
+            format!("environment {environment:?} not found"),
+        )
+    })?;
+    let overrides = env.applicable_overrides(&overrides);
+    Ok(state
+        .local
+        .save_env_overrides(&scope_id, &environment, &overrides)?)
 }
 
 /// Stores a secret value in the keychain (never in YAML).

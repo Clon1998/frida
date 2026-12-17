@@ -5,7 +5,7 @@ use frida_core::model::{Collection, Folder, Request};
 use frida_core::storage::{self, TreeNode};
 use tauri::State;
 
-use crate::error::{ApiError, ApiResult, ErrorCode};
+use crate::error::{ApiError, ApiResult, ErrorCode, blocking};
 use crate::state::AppState;
 
 /// The collection's own settings file (`collection.yaml`).
@@ -192,4 +192,14 @@ pub fn reveal_item(state: State<'_, AppState>, dir: String, path: String) -> Api
             format!("could not open the file manager: {e}"),
         )
     })
+}
+
+/// Opens a terminal in the collection folder (PLAN.md M24), with the terminal app from the
+/// settings.
+#[tauri::command]
+#[specta::specta]
+pub async fn open_terminal(state: State<'_, AppState>, dir: String) -> ApiResult<()> {
+    let root = state.collection_dir(&dir)?;
+    let app = state.local.load_settings().preferences.terminal;
+    blocking(move || Ok(frida_core::terminal::open_terminal(app.as_deref(), &root)?)).await
 }

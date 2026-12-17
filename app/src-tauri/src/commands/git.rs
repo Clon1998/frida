@@ -3,7 +3,8 @@
 
 use std::path::PathBuf;
 
-use frida_git::{Branch, FileVersions, Repo, Status};
+use frida_core::storage::{self, FolderContent};
+use frida_git::{Branch, FileVersions, Remote, Repo, Status};
 use serde::Serialize;
 use specta::Type;
 use tauri::State;
@@ -159,4 +160,82 @@ pub async fn git_create_branch(
     name: String,
 ) -> ApiResult<()> {
     with_repo(&state, &dir, move |repo| repo.create_branch(&name)).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn git_remotes(state: State<'_, AppState>, dir: String) -> ApiResult<Vec<Remote>> {
+    with_repo(&state, &dir, |repo| repo.remotes()).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn git_add_remote(
+    state: State<'_, AppState>,
+    dir: String,
+    name: String,
+    url: String,
+) -> ApiResult<()> {
+    with_repo(&state, &dir, move |repo| repo.add_remote(&name, &url)).await
+}
+
+/// Changes a remote: renames it when `name` differs from `original_name`, then sets its URL.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_update_remote(
+    state: State<'_, AppState>,
+    dir: String,
+    original_name: String,
+    name: String,
+    url: String,
+) -> ApiResult<()> {
+    with_repo(&state, &dir, move |repo| {
+        if name != original_name {
+            repo.rename_remote(&original_name, &name)?;
+        }
+        repo.set_remote_url(&name, &url)
+    })
+    .await
+}
+
+/// Removes a remote (its remote-tracking branches go too; commits and local branches stay).
+#[tauri::command]
+#[specta::specta]
+pub async fn git_remove_remote(
+    state: State<'_, AppState>,
+    dir: String,
+    name: String,
+) -> ApiResult<()> {
+    with_repo(&state, &dir, move |repo| repo.remove_remote(&name)).await
+}
+
+/// A cloned repository and what Frida found in it.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Cloned {
+    /// The new folder.
+    pub dir: String,
+    pub content: FolderContent,
+}
+
+/// Clones `url` into a new folder below `parent` (PLAN.md M24) and looks for a workspace or
+/// collections in it. Not tied to the open workspace: the start screen clones too.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_clone(url: String, parent: String) -> ApiResult<Cloned> {
+    blocking(move || {
+        let dir = frida_git::clone(&url, &PathBuf::from(parent))?;
+        Ok(Cloned {
+            content: storage::find_content(&dir),
+            dir: dir.to_string_lossy().into_owned(),
+        })
+    })
+    .await
+}
+
+/// The folder name a clone of `url` gets, for the dialog's preview (`None`: no valid name).
+#[tauri::command]
+#[specta::specta]
+pub fn git_repo_name(url: String) -> Option<String> {
+    frida_git::repo_name(&url)
 }

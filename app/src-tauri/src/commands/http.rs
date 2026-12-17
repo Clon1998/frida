@@ -102,24 +102,24 @@ async fn load_keychain_envs(
     let collection_dir: PathBuf = collection_dir.to_path_buf();
     let collection_scope = storage::load_collection(&collection_dir)?.id;
     let store = state.secrets.store();
+    let local = state.local.clone();
 
     blocking(move || {
+        // This machine's local values (PLAN.md M24) replace the file's. Secrets keep their
+        // keychain values: overrides only apply to plain variables.
+        let load = |dir: &Path, name: &str, scope: &str| -> ApiResult<Option<Environment>> {
+            let env = secrets::load_environment_with_secrets(dir, name, scope, store.as_ref())?;
+            Ok(env.map(|mut env| {
+                env.apply_overrides(&local.load_env_overrides(scope, name));
+                env
+            }))
+        };
         let global = match &active.global {
-            Some(name) => secrets::load_environment_with_secrets(
-                &workspace_dir,
-                name,
-                &workspace_scope,
-                store.as_ref(),
-            )?,
+            Some(name) => load(&workspace_dir, name, &workspace_scope)?,
             None => None,
         };
         let collection = match &active.collection {
-            Some(name) => secrets::load_environment_with_secrets(
-                &collection_dir,
-                name,
-                &collection_scope,
-                store.as_ref(),
-            )?,
+            Some(name) => load(&collection_dir, name, &collection_scope)?,
             None => None,
         };
         Ok((global, collection))

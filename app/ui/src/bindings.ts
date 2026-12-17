@@ -146,6 +146,19 @@ export const commands = {
 	/**  Switches branches; refused while there are uncommitted changes. */
 	gitSwitch: (dir: string, branch: string) => typedError<null, ApiError>(__TAURI_INVOKE("git_switch", { dir, branch })),
 	gitCreateBranch: (dir: string, name: string) => typedError<null, ApiError>(__TAURI_INVOKE("git_create_branch", { dir, name })),
+	gitRemotes: (dir: string) => typedError<Remote[], ApiError>(__TAURI_INVOKE("git_remotes", { dir })),
+	gitAddRemote: (dir: string, name: string, url: string) => typedError<null, ApiError>(__TAURI_INVOKE("git_add_remote", { dir, name, url })),
+	/**  Changes a remote: renames it when `name` differs from `original_name`, then sets its URL. */
+	gitUpdateRemote: (dir: string, originalName: string, name: string, url: string) => typedError<null, ApiError>(__TAURI_INVOKE("git_update_remote", { dir, originalName, name, url })),
+	/**  Removes a remote (its remote-tracking branches go too; commits and local branches stay). */
+	gitRemoveRemote: (dir: string, name: string) => typedError<null, ApiError>(__TAURI_INVOKE("git_remove_remote", { dir, name })),
+	/**
+	 *  Clones `url` into a new folder below `parent` (PLAN.md M24) and looks for a workspace or
+	 *  collections in it. Not tied to the open workspace: the start screen clones too.
+	 */
+	gitClone: (url: string, parent: string) => typedError<Cloned, ApiError>(__TAURI_INVOKE("git_clone", { url, parent })),
+	/**  The folder name a clone of `url` gets, for the dialog's preview (`None`: no valid name). */
+	gitRepoName: (url: string) => __TAURI_INVOKE<string | null>("git_repo_name", { url }),
 	/**  What importing the Bruno collection in `dir` (`.bru` or YAML format) would create. */
 	previewBruno: (dir: string) => typedError<ImportSummary, ApiError>(__TAURI_INVOKE("preview_bruno", { dir })),
 	/**
@@ -179,6 +192,11 @@ export const commands = {
 	moveItem: (dir: string, path: string, parent: string, index: number) => typedError<string, ApiError>(__TAURI_INVOKE("move_item", { dir, path, parent, index })),
 	/**  Shows a request file or folder in Finder / Explorer / the file manager. */
 	revealItem: (dir: string, path: string) => typedError<null, ApiError>(__TAURI_INVOKE("reveal_item", { dir, path })),
+	/**
+	 *  Opens a terminal in the collection folder (PLAN.md M24), with the terminal app from the
+	 *  settings.
+	 */
+	openTerminal: (dir: string) => typedError<null, ApiError>(__TAURI_INVOKE("open_terminal", { dir })),
 	listEnvironments: (scope: EnvScope) => typedError<EnvironmentInfo_Serialize[], ApiError>(__TAURI_INVOKE("list_environments", { scope })),
 	createEnvironment: (scope: EnvScope, name: string) => typedError<Environment_Serialize, ApiError>(__TAURI_INVOKE("create_environment", { scope, name })),
 	/**
@@ -218,6 +236,12 @@ export const commands = {
 	deleteSecret: (scope: EnvScope, environment: string, variable: string) => typedError<null, ApiError>(__TAURI_INVOKE("delete_secret", { scope, environment, variable })),
 	/**  Returns a secret's value. Only called when the user clicks "reveal" (PLAN.md §3). */
 	revealSecret: (scope: EnvScope, environment: string, variable: string) => typedError<string | null, ApiError>(__TAURI_INVOKE("reveal_secret", { scope, environment, variable })),
+	/**
+	 *  Replaces this machine's local values of environment `environment` (PLAN.md M24). They go
+	 *  to local state, never to the environment file; overrides of secrets or of variables the
+	 *  environment doesn't have are dropped.
+	 */
+	setEnvOverrides: (scope: EnvScope, environment: string, overrides: { [key in string]: string }) => typedError<null, ApiError>(__TAURI_INVOKE("set_env_overrides", { scope, environment, overrides })),
 	getActiveEnvironments: (dir: string) => typedError<ActiveEnvironments, ApiError>(__TAURI_INVOKE("get_active_environments", { dir })),
 	/**  Selects an environment (`None` = no environment). */
 	setActiveEnvironment: (scope: EnvScope, name: string | null) => typedError<null, ApiError>(__TAURI_INVOKE("set_active_environment", { scope, name })),
@@ -615,6 +639,13 @@ export type Branch = {
 	remote: boolean,
 };
 
+/**  A cloned repository and what Frida found in it. */
+export type Cloned = {
+	/**  The new folder. */
+	dir: string,
+	content: FolderContent,
+};
+
 /**  The root of a collection: the folder that contains `collection.yaml`. */
 export type Collection = Collection_Serialize | Collection_Deserialize;
 
@@ -922,19 +953,30 @@ export type EnvVariable_Serialize = {
 
 export type Environment = Environment_Serialize | Environment_Deserialize;
 
-/**  An environment plus which of its secrets have a value (the values themselves stay hidden). */
+/**
+ *  An environment plus which of its secrets have a value (the values themselves stay hidden)
+ *  and this machine's local values (PLAN.md M24). `environment` holds the file's values.
+ */
 export type EnvironmentInfo = EnvironmentInfo_Serialize | EnvironmentInfo_Deserialize;
 
-/**  An environment plus which of its secrets have a value (the values themselves stay hidden). */
+/**
+ *  An environment plus which of its secrets have a value (the values themselves stay hidden)
+ *  and this machine's local values (PLAN.md M24). `environment` holds the file's values.
+ */
 export type EnvironmentInfo_Deserialize = {
 	environment: Environment_Deserialize,
 	setSecrets: string[],
+	overrides: { [key in string]: string },
 };
 
-/**  An environment plus which of its secrets have a value (the values themselves stay hidden). */
+/**
+ *  An environment plus which of its secrets have a value (the values themselves stay hidden)
+ *  and this machine's local values (PLAN.md M24). `environment` holds the file's values.
+ */
 export type EnvironmentInfo_Serialize = {
 	environment: Environment_Serialize,
 	setSecrets: string[],
+	overrides: { [key in string]: string },
 };
 
 export type Environment_Deserialize = {
@@ -1025,6 +1067,16 @@ export type FileVersions = {
 
 /**  Folder metadata. A directory inside a collection is a folder when it contains `folder.yaml`. */
 export type Folder = Folder_Serialize | Folder_Deserialize;
+
+/**  What a folder holds, e.g. a freshly cloned repository (PLAN.md M24). */
+export type FolderContent = 
+/**  `frida-workspace.yaml` at the top: open it as the workspace. */
+{ kind: "workspace" } | 
+/**
+ *  Folders with a `collection.yaml` (absolute, sorted): the folder itself, or folders one
+ *  or two levels down.
+ */
+{ kind: "collections"; dirs: string[] } | { kind: "nothing" };
 
 /**  Folder metadata. A directory inside a collection is a folder when it contains `folder.yaml`. */
 export type Folder_Deserialize = {
@@ -1279,6 +1331,11 @@ export type Preferences = {
 	checkForUpdates?: boolean,
 	/**  The HTTP proxy (PLAN.md M16). Its password is in the keychain, not here. */
 	proxy?: ProxyPreferences,
+	/**
+	 *  The terminal app for "Open in Terminal" (PLAN.md M24): an app name on macOS (`iTerm`),
+	 *  a program elsewhere. `None` uses the system's default terminal.
+	 */
+	terminal?: string | null,
 };
 
 export type ProxyMode = 
@@ -1306,6 +1363,12 @@ export type ProxyPreferences = {
 
 /**  Emitted when the user closes the window or quits: the UI saves, then calls [`quit_app`]. */
 export type QuitRequested = Record<string, never>;
+
+/**  A remote of the repository (`git remote -v`), with its fetch URL. */
+export type Remote = {
+	name: string,
+	url: string,
+};
 
 export type Request = Request_Serialize | Request_Deserialize;
 
