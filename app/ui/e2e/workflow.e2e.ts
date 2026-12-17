@@ -82,10 +82,10 @@ test("the sidebar can list all collections, and working in one selects it", asyn
   await expect(tab(app, "invoices.yaml")).toBeVisible();
   await expect(picker("Billing")).toBeVisible();
   // One tab bar for all collections (PLAN.md M25): Echo API's request joins Billing's tab,
-  // and each tab names its collection.
+  // and the tooltip names the collection.
   await echo.getByText("Health", { exact: true }).dblclick();
-  await expect(tab(app, "health.yaml")).toContainText("Echo API");
-  await expect(tab(app, "invoices.yaml")).toContainText("Billing");
+  await expect(tab(app, "health.yaml")).toHaveAttribute("title", "Echo API: health.yaml");
+  await expect(tab(app, "invoices.yaml")).toHaveAttribute("title", "Billing: invoices.yaml");
   await expect(picker("Echo API")).toBeVisible();
   // Their places in the shared bar are saved with each collection's tabs, for the next start.
   await expect

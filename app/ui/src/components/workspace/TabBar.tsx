@@ -69,7 +69,7 @@ export function TabBar({ dir }: { dir: string }) {
   }, [shared, order, byCollection, dir]);
   const activePath = byCollection[dir]?.active ?? null;
   const active = activePath === null ? null : tabKey(dir, activePath);
-  // The collection's name on each tab, once tabs of several collections are in the bar.
+  // The collection's name in the tooltip, once tabs of several collections are in the bar.
   const mixed = new Set(entries.map((e) => e.dir)).size > 1;
   const collectionName = (d: string) => collections?.find((c) => c.dir === d)?.name ?? "";
 
@@ -129,20 +129,11 @@ export function TabBar({ dir }: { dir: string }) {
                   )}
                 >
                   <TabIcon tab={tab} />
-                  <span className="flex min-w-0 flex-col leading-tight">
-                    <span
-                      className={cn("truncate", isPreview && "italic")}
-                      title={
-                        isPreview ? "Preview: double-click or edit to keep it open" : undefined
-                      }
-                    >
-                      {tabTitle(tab)}
-                    </span>
-                    {mixed && (
-                      <span className="truncate text-[10px] text-muted-foreground">
-                        {collectionName(entry.dir)}
-                      </span>
-                    )}
+                  <span
+                    className={cn("truncate", isPreview && "italic")}
+                    title={isPreview ? "Preview: double-click or edit to keep it open" : undefined}
+                  >
+                    {tabTitle(tab)}
                   </span>
                   <button
                     type="button"

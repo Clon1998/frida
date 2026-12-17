@@ -927,7 +927,7 @@ unchanged). Manually: Open in Terminal on macOS, clone a private repo over SSH.
 
 ### M25: One tab bar in the "all collections" view (Patrick's review)
 - [x] With "Show all collections" on, the tab bar holds the tabs of every collection, in the order they were opened,
-  each labelled with its collection while several are mixed. Clicking a tab selects its collection (environment,
+  the tooltip naming the collection (the page header shows the path anyway). Clicking a tab selects its collection (environment,
   History and Git follow). Showing one collection keeps the per-collection tab bars (§14).
 - [x] Closing the active tab shows its neighbour in the shared bar, also from another collection; "Close others /
   to the left / to the right / saved / all" and the unsaved-changes question work across collections.

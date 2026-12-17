@@ -20,7 +20,7 @@ Workspace                 frida-workspace.yaml + global environments
 - The sidebar shows one collection at a time; pick another with the menu at the top. The **Show all collections**
   button next to it lists every collection instead, each with a collapsible header that stays on top while you
   scroll. In this view all collections share **one tab bar**: tabs stay open side by side in the order you opened
-  them, each with its collection's name. Opening a request or clicking its tab selects its collection, so the
+  them (hover a tab to see its collection). Opening a request or clicking its tab selects its collection, so the
   environment, History and Git follow. With one collection shown, each collection keeps its own tabs instead.
   Drag a collection's header to reorder the list; the order is saved in `frida-workspace.yaml`, so your team sees it
   too.

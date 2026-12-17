@@ -4,7 +4,7 @@
 
 ### What was built
 - In the **Show all collections** view, the tabs of every collection share one tab bar, in the order they were
-  opened and labelled with their collection. Clicking a tab selects its collection; closing one shows its neighbour,
+  opened (the tooltip names the collection). Clicking a tab selects its collection; closing one shows its neighbour,
   whichever collection it belongs to. The order survives a restart (each collection saves its tabs' positions in
   `state/<collection id>.json`). Showing one collection keeps the per-collection tab bars.
 
