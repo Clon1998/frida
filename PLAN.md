@@ -278,6 +278,8 @@ Stored in the OS app data dir, never in the repo:
 - `history.sqlite`: request history.
 - Cookie jars per collection, in memory with optional persistence.
 - OAuth2 tokens, in memory, optionally persisted in the keychain.
+- `env-overrides.json`: local environment overrides (M24), `{scopeId: {envName: {varName: value}}}` with the same
+  scope ids as the keychain (§4.4). Non-secret values only; secrets already live in the keychain.
 - Runtime variables (`bru.setVar`), in memory per collection and cleared on app restart. A "Clear runtime vars" button is available.
 
 ---
@@ -441,6 +443,9 @@ UI requirements:
   - Push.
   - Pull (`--ff-only`). If it fails, show git's message and suggest resolving outside Frida.
   - Branch list and switch, blocked when there are uncommitted changes, with a clear message.
+  - Remotes: list, add, rename, change the URL, remove (M24). `remote prune` and friends stay out.
+  - Clone a repository into a new folder (M24). The URL may not start with `-` and transports like `ext::` are
+    refused, so a pasted URL can't run a command.
 - Show a live git status indicator per collection (via the file watcher). Each collection can live in its own repo.
 - Read-only `git show <rev>:<path>` is allowed for the diff viewer (M12).
 - Never run destructive commands such as reset, force push or clean.
@@ -893,6 +898,28 @@ unsaved edits written to local state, cleared by saving and saved right away on 
 the tab shortcuts). Manually: "Quit Frida" in `pnpm tauri dev` saves and quits.
 *Status 2026-12-16: done.*
 
+### M24: Feedback round 8 (git)
+- [ ] "Open in Terminal" in the collection menu (picker and section header) and in the Git panel: opens a terminal
+  in the collection folder. The terminal app is a preference (Settings → General); the default is Terminal on
+  macOS, Windows Terminal (else PowerShell) on Windows, `$TERMINAL` / `x-terminal-emulator` on Linux.
+- [ ] Remotes in the Git panel: list, add, edit (name and URL) and remove (with a confirmation). Push without an
+  upstream uses `origin`, else the only remote, and says "Add a remote first" when there is none.
+- [ ] "Clone from git…" on the start screen and in the workspace menu: URL + parent folder, cloned into
+  `<parent>/<repo name>`. A `frida-workspace.yaml` at the root opens as the workspace; collections
+  (`collection.yaml` at the root or one or two levels down) are added to the open workspace, or, from the start
+  screen, to a new workspace the user creates for them. Anything else is an error that names what was looked for.
+  Credentials come from the user's SSH agent / credential helper (no prompts); an auth failure says so.
+- [ ] Local environment overrides: any non-secret variable can get a value "only on this machine". It is kept in
+  local state (§4.6), the YAML keeps the shared value, so personal values never show up as a git diff. The editor
+  marks overridden rows and shows the shared value; sending, the runner and the inspector use the override.
+
+**Acceptance:** `crates/frida-git/tests/repo.rs` (remotes: add, rename, set-url, remove; push picks the remote;
+clone from a local bare repo, refused URLs), `crates/frida-core` tests (terminal command per OS and preference,
+detecting workspace/collections in a cloned folder, overrides: applied, renamed/deleted with the environment,
+ignored for secrets), Vitest (env editor: override a row, save writes the file unchanged), Playwright (clone dialog
+→ workspace opened; remotes dialog; override in the env editor). Manually: Open in Terminal on macOS, clone a
+private repo over SSH.
+
 ### Later (backlog, not scheduled)
 - Declarative assertions (Bruno `assert` style).
 - OpenAPI re-sync that preserves user edits.
@@ -1284,6 +1311,22 @@ Deviations from and clarifications of this plan, newest last.
 - **2026-12-16 (M23) OpenAPI from a URL is downloaded by Rust**, like every other request, through the proxy from
   the settings, with a 30 s timeout and a 20 MB limit. The UI never fetches anything itself. The same commands take
   a file path or an `http(s)://` URL; external `$ref`s are still not followed.
+
+- **2026-12-17 (M24) Per-user environment values are local overrides (requested by Patrick's team).** Teams keep
+  environments in git, but some values are personal (username, local port, own tenant) or were typed in as plain
+  values. Editing them changed the shared file, so everyone saw a diff. Patrick picked local overrides: an override
+  replaces a variable's value inside its environment (§5.1 is unchanged), lives in `env-overrides.json` (§4.6) and
+  never touches the YAML, so the file stays the shared template. Rejected: `git update-index --skip-worktree`
+  (invisible, breaks pulls when the file changes upstream), gitignored `*.local.yaml` files (on-disk format change,
+  duplicated environments) and forks/branches per user (users can't create repos, branches are clumsy). Only
+  existing, non-secret variables can be overridden. The CLI runner ignores overrides (it runs in CI; `--var` covers
+  local runs).
+- **2026-12-17 (M24) Clone and remotes join the git command set (§12).** `clone` gets the URL after `--` and a
+  refused-transport check; `remote` is limited to listing, `add`, `rename`, `set-url` and `remove`. Removing a remote
+  deletes no commits (only its remote-tracking refs), so it is allowed after a confirmation in the UI. Clone uses a
+  10 minute timeout instead of the 2 minutes of fetch/push.
+- **2026-12-17 (M24) "Open in Terminal" starts a fixed program with the folder as its only argument** (or working
+  directory), never through a shell, so a folder name can't inject a command.
 
 ## 17. Testing strategy
 
