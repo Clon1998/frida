@@ -47,6 +47,7 @@ describe("git panel", () => {
       calls.push([cmd, args]);
       if (cmd === "git_info") return info;
       if (cmd === "git_branches") return [{ name: "main", current: true, remote: false }];
+      if (cmd === "git_remotes") return [{ name: "origin", url: "git@host:team/col.git" }];
       return null;
     });
     render(<GitPanel dir="/col" />);
@@ -58,5 +59,39 @@ describe("git panel", () => {
     await waitFor(() =>
       expect(calls).toContainEqual(["git_stage", { dir: "/col", paths: ["new.yaml"] }]),
     );
+  });
+
+  it("offers to add a remote when there is none", async () => {
+    const calls: [string, unknown][] = [];
+    let remotes: { name: string; url: string }[] = [];
+    mockIPC((cmd, args) => {
+      calls.push([cmd, args]);
+      if (cmd === "git_info") return info;
+      if (cmd === "git_branches") return [];
+      if (cmd === "git_remotes") return remotes;
+      if (cmd === "git_add_remote") {
+        const { name, url } = args as { name: string; url: string };
+        remotes = [{ name, url }];
+      }
+      return null;
+    });
+    render(<GitPanel dir="/col" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add remote…" }));
+
+    // The first remote is suggested as "origin".
+    expect((screen.getByLabelText("Remote name") as HTMLInputElement).value).toBe("origin");
+    fireEvent.change(screen.getByLabelText("Remote URL"), {
+      target: { value: "git@host:team/col.git" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add remote" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual([
+        "git_add_remote",
+        { dir: "/col", name: "origin", url: "git@host:team/col.git" },
+      ]),
+    );
+    // Listed after the refresh; the header shows the upstream state again.
+    expect(await screen.findByText("git@host:team/col.git")).toBeTruthy();
+    expect(screen.getByText("↑1 ↓0")).toBeTruthy();
   });
 });

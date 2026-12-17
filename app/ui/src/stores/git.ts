@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { type Branch, commands, type GitInfo } from "@/bindings";
+import { type Branch, commands, type GitInfo, type Remote } from "@/bindings";
 import { showError, toApiError, unwrap } from "@/lib/api";
 import { toast } from "sonner";
 
@@ -7,6 +7,7 @@ import { toast } from "sonner";
 interface CollectionGit {
   info: GitInfo | null;
   branches: Branch[];
+  remotes: Remote[];
   /** The operation running right now ("push", "pull", ...), to disable buttons. */
   busy: string | null;
 }
@@ -38,9 +39,12 @@ export type GitOp =
   | { kind: "pull" }
   | { kind: "push" }
   | { kind: "switch"; branch: string }
-  | { kind: "createBranch"; name: string };
+  | { kind: "createBranch"; name: string }
+  | { kind: "addRemote"; name: string; url: string }
+  | { kind: "updateRemote"; originalName: string; name: string; url: string }
+  | { kind: "removeRemote"; name: string };
 
-const EMPTY: CollectionGit = { info: null, branches: [], busy: null };
+const EMPTY: CollectionGit = { info: null, branches: [], remotes: [], busy: null };
 
 const SUCCESS: Partial<Record<GitOp["kind"], string>> = {
   commit: "Committed",
@@ -48,6 +52,9 @@ const SUCCESS: Partial<Record<GitOp["kind"], string>> = {
   pull: "Pulled",
   fetch: "Fetched",
   init: "Git repository created",
+  addRemote: "Remote added",
+  updateRemote: "Remote saved",
+  removeRemote: "Remote removed",
 };
 
 function call(dir: string, op: GitOp) {
@@ -70,6 +77,12 @@ function call(dir: string, op: GitOp) {
       return commands.gitSwitch(dir, op.branch);
     case "createBranch":
       return commands.gitCreateBranch(dir, op.name);
+    case "addRemote":
+      return commands.gitAddRemote(dir, op.name, op.url);
+    case "updateRemote":
+      return commands.gitUpdateRemote(dir, op.originalName, op.name, op.url);
+    case "removeRemote":
+      return commands.gitRemoveRemote(dir, op.name);
   }
 }
 
@@ -89,8 +102,14 @@ export const useGit = create<GitState>((set, get) => {
     refresh: async (dir) => {
       try {
         const info = await unwrap(commands.gitInfo(dir));
-        const branches = info.kind === "repo" ? await unwrap(commands.gitBranches(dir)) : [];
-        patch(dir, { info, branches });
+        const [branches, remotes] =
+          info.kind === "repo"
+            ? await Promise.all([
+                unwrap(commands.gitBranches(dir)),
+                unwrap(commands.gitRemotes(dir)),
+              ])
+            : [[], []];
+        patch(dir, { info, branches, remotes });
       } catch (e) {
         // The status bar refreshes in the background; don't toast for it.
         console.warn("git status failed", toApiError(e).message);

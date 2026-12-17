@@ -53,7 +53,7 @@ describe("changes tab", () => {
         : versions({ old: "url: /a\nname: Get\n", new: "url: /b\nname: Get\n" });
     });
     useGit.setState({
-      byCollection: { "/col": { info, branches: [], busy: null } },
+      byCollection: { "/col": { info, branches: [], remotes: [], busy: null } },
       selected: { "/col": { path: "orders/get.yaml", staged: false } },
     });
     render(<ChangesView dir="/col" />);
@@ -84,7 +84,7 @@ describe("changes tab", () => {
       return null;
     });
     useGit.setState({
-      byCollection: { "/col": { info, branches: [], busy: null } },
+      byCollection: { "/col": { info, branches: [], remotes: [], busy: null } },
       selected: { "/col": { path: "orders/get.yaml", staged: false } },
     });
     render(<ChangesView dir="/col" />);
@@ -98,7 +98,10 @@ describe("changes tab", () => {
   });
 
   it("asks to pick a file when nothing is selected", () => {
-    useGit.setState({ byCollection: { "/col": { info, branches: [], busy: null } }, selected: {} });
+    useGit.setState({
+      byCollection: { "/col": { info, branches: [], remotes: [], busy: null } },
+      selected: {},
+    });
     render(<ChangesView dir="/col" />);
     expect(screen.getByText("Select a file in the git panel to see its changes.")).toBeTruthy();
   });

@@ -5,9 +5,12 @@ import {
   GitBranch,
   Loader2,
   Minus,
+  MoreHorizontal,
   Plus,
   GitCompare,
   RefreshCw,
+  Server,
+  SquareTerminal,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { FileChange, Status } from "@/bindings";
@@ -22,7 +25,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { NameDialog } from "@/components/workspace/NameDialog";
-import { openChanges } from "@/stores/actions";
+import { RemotesDialog } from "./RemotesDialog";
+import { openChanges, openTerminal } from "@/stores/actions";
 import { useGit } from "@/stores/git";
 import { cn } from "cn";
 
@@ -71,8 +75,10 @@ export function GitPanel({ dir }: { dir: string }) {
 function RepoView({ dir, status, busy }: { dir: string; status: Status; busy: string | null }) {
   const run = useGit((s) => s.run);
   const branches = useGit((s) => s.byCollection[dir]?.branches ?? []);
+  const hasRemote = useGit((s) => (s.byCollection[dir]?.remotes.length ?? 0) > 0);
   const [message, setMessage] = useState("");
   const [creatingBranch, setCreatingBranch] = useState(false);
+  const [editingRemotes, setEditingRemotes] = useState(false);
 
   const staged = status.files.filter((f) => f.staged !== null);
   const unstaged = status.files.filter((f) => f.unstaged !== null);
@@ -127,12 +133,24 @@ function RepoView({ dir, status, busy }: { dir: string; status: Status; busy: st
         >
           <GitCompare />
         </Button>
-        <span
-          className="text-xs text-muted-foreground tabular-nums"
-          title={status.upstream ? `Compared with ${status.upstream} (as of the last fetch)` : ""}
-        >
-          {status.upstream ? `↑${status.ahead} ↓${status.behind}` : "no upstream"}
-        </span>
+        {hasRemote ? (
+          <span
+            className="text-xs text-muted-foreground tabular-nums"
+            title={status.upstream ? `Compared with ${status.upstream} (as of the last fetch)` : ""}
+          >
+            {status.upstream ? `↑${status.ahead} ↓${status.behind}` : "no upstream"}
+          </span>
+        ) : (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-6 px-1.5 text-xs text-muted-foreground"
+            title="This repository has no remote yet"
+            onClick={() => setEditingRemotes(true)}
+          >
+            Add remote…
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="icon"
@@ -166,6 +184,27 @@ function RepoView({ dir, status, busy }: { dir: string; status: Status; busy: st
         >
           {busy === "push" ? <Loader2 className="animate-spin" /> : <ArrowUp />}
         </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-7"
+              title="More"
+              aria-label="More git actions"
+            >
+              <MoreHorizontal />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => setEditingRemotes(true)}>
+              <Server /> Remotes…
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void openTerminal(dir)}>
+              <SquareTerminal /> Open in Terminal
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       <div className="flex flex-col gap-2 border-b p-2">
@@ -223,6 +262,7 @@ function RepoView({ dir, status, busy }: { dir: string; status: Status; busy: st
         onOpenChange={setCreatingBranch}
         onConfirm={(name) => void run(dir, { kind: "createBranch", name })}
       />
+      <RemotesDialog dir={dir} open={editingRemotes} onOpenChange={setEditingRemotes} />
     </div>
   );
 }
