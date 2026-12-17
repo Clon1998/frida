@@ -116,6 +116,14 @@ pub struct Branch {
     pub remote: bool,
 }
 
+/// A remote of the repository (`git remote -v`), with its fetch URL.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Remote {
+    pub name: String,
+    pub url: String,
+}
+
 /// A git repository, used from the folder `dir` (a collection, which may be the repository
 /// root or a folder inside it). File lists and "stage all" are limited to `dir`.
 #[derive(Debug, Clone)]
@@ -152,6 +160,78 @@ pub fn init(dir: &Path) -> Result<Repo> {
     Ok(Repo {
         dir: dir.to_path_buf(),
     })
+}
+
+/// Clones `url` into a new folder below `parent`, named after the repository (`orders-api`
+/// for `git@host:team/orders-api.git`). Returns that folder.
+///
+/// Credentials come from the user's SSH agent or credential helper: git can't ask for a
+/// password here, so a private HTTPS repository without a helper fails with git's message.
+pub fn clone(url: &str, parent: &Path) -> Result<PathBuf> {
+    let url = url.trim();
+    check_url(url)?;
+    let name = repo_name(url).ok_or_else(|| {
+        GitError::Blocked(format!("Can't tell the repository's name from {url:?}."))
+    })?;
+    let target = parent.join(&name);
+    if target.exists() {
+        return Err(GitError::Blocked(format!(
+            "{} already exists. Choose another folder to clone into.",
+            target.display()
+        )));
+    }
+    // `--` ends the options: whatever the URL looks like, git reads it as a URL.
+    run::git(
+        parent,
+        &["clone", "--quiet", "--", url, &name],
+        run::CLONE_TIMEOUT,
+    )?;
+    Ok(target)
+}
+
+/// The folder name `git clone` would pick: the last path segment without `.git`.
+pub fn repo_name(url: &str) -> Option<String> {
+    let trimmed = url.trim().trim_end_matches('/');
+    let trimmed = trimmed.strip_suffix(".git").unwrap_or(trimmed);
+    // `host:team/repo` (scp-like SSH) and `https://host/team/repo` both end in the name.
+    let name = trimmed.rsplit(['/', ':', '\\']).next()?;
+    let valid = !name.is_empty() && name != "." && name != ".." && !name.starts_with('-');
+    valid.then(|| name.to_string())
+}
+
+/// Refuses URLs that git would read as an option (`-u...`) or that use a transport running a
+/// program (`ext::sh -c ...`, `fd::`), so a pasted URL can't run a command.
+fn check_url(url: &str) -> Result<()> {
+    if url.is_empty() {
+        return Err(GitError::Blocked("Enter the repository URL.".into()));
+    }
+    if url.starts_with('-') {
+        return Err(GitError::Blocked(format!(
+            "{url:?} is not a repository URL."
+        )));
+    }
+    // `<transport>::<address>`: a scheme-like word right before `::`.
+    if let Some((transport, _)) = url.split_once("::")
+        && !transport.is_empty()
+        && transport
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+    {
+        return Err(GitError::Blocked(format!(
+            "The {transport}:: transport is not supported. Use an https:// or SSH URL."
+        )));
+    }
+    Ok(())
+}
+
+/// Remote names are short words; one starting with `-` would be read as an option.
+fn check_remote_name(name: &str) -> Result<()> {
+    if name.trim().is_empty() || name.starts_with('-') || name.chars().any(char::is_whitespace) {
+        return Err(GitError::Blocked(format!(
+            "{name:?} is not a valid remote name (e.g. origin, upstream)."
+        )));
+    }
+    Ok(())
 }
 
 impl Repo {
@@ -315,8 +395,8 @@ impl Repo {
         self.run_network(&["fetch", "--quiet"]).map(drop)
     }
 
-    /// Pushes the current branch. A branch without upstream is pushed to `origin` and set up
-    /// to track it. Never forced.
+    /// Pushes the current branch. A branch without upstream is pushed to `origin` (or the only
+    /// remote) and set up to track it. Never forced.
     pub fn push(&self) -> Result<()> {
         let status = self.status()?;
         let Some(branch) = status.branch else {
@@ -325,11 +405,71 @@ impl Repo {
             ));
         };
         if status.upstream.is_some() {
-            self.run_network(&["push", "--quiet"]).map(drop)
-        } else {
-            self.run_network(&["push", "--quiet", "--set-upstream", "origin", &branch])
-                .map(drop)
+            return self.run_network(&["push", "--quiet"]).map(drop);
         }
+        let remotes = self.remotes()?;
+        let remote = match remotes.iter().find(|r| r.name == "origin") {
+            Some(origin) => origin,
+            None => match remotes.as_slice() {
+                [only] => only,
+                [] => {
+                    return Err(GitError::Blocked(
+                        "This repository has no remote yet. Add one under Remotes first.".into(),
+                    ));
+                }
+                _ => {
+                    return Err(GitError::Blocked(
+                        "There are several remotes and none is called origin. Push once from a \
+                         terminal to choose one (git push -u <remote> <branch>)."
+                            .into(),
+                    ));
+                }
+            },
+        };
+        self.run_network(&["push", "--quiet", "--set-upstream", &remote.name, &branch])
+            .map(drop)
+    }
+
+    /// The remotes with their fetch URLs, in git's order (by name).
+    pub fn remotes(&self) -> Result<Vec<Remote>> {
+        let out = self.run(&["remote", "-v"])?;
+        let mut remotes: Vec<Remote> = Vec::new();
+        // Lines look like `origin\tgit@host:team/repo.git (fetch)`, plus a `(push)` line.
+        for line in out.lines() {
+            let Some((name, rest)) = line.split_once('\t') else {
+                continue;
+            };
+            let Some(url) = rest.strip_suffix(" (fetch)") else {
+                continue;
+            };
+            remotes.push(Remote {
+                name: name.to_string(),
+                url: url.to_string(),
+            });
+        }
+        Ok(remotes)
+    }
+
+    pub fn add_remote(&self, name: &str, url: &str) -> Result<()> {
+        check_remote_name(name)?;
+        check_url(url.trim())?;
+        self.run(&["remote", "add", name, url.trim()]).map(drop)
+    }
+
+    /// Renames a remote; git moves its remote-tracking branches and upstream settings along.
+    pub fn rename_remote(&self, old: &str, new: &str) -> Result<()> {
+        check_remote_name(new)?;
+        self.run(&["remote", "rename", old, new]).map(drop)
+    }
+
+    pub fn set_remote_url(&self, name: &str, url: &str) -> Result<()> {
+        check_url(url.trim())?;
+        self.run(&["remote", "set-url", name, url.trim()]).map(drop)
+    }
+
+    /// Removes a remote and its remote-tracking branches. Commits and local branches stay.
+    pub fn remove_remote(&self, name: &str) -> Result<()> {
+        self.run(&["remote", "remove", name]).map(drop)
     }
 
     /// Pulls with `--ff-only`: if the branches diverged, git refuses and its message explains

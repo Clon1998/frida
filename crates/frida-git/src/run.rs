@@ -11,6 +11,8 @@ use crate::{GitError, Result};
 
 pub(crate) const LOCAL_TIMEOUT: Duration = Duration::from_secs(30);
 pub(crate) const NETWORK_TIMEOUT: Duration = Duration::from_secs(120);
+/// Cloning a big repository takes longer than a fetch.
+pub(crate) const CLONE_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// The git subcommands Frida may run (PLAN.md §12). `reset`, `clean`, `checkout`, `rebase`,
 /// `push --force` and friends are deliberately missing.
@@ -30,7 +32,13 @@ const ALLOWED: &[&str] = &[
     "pull",
     "for-each-ref",
     "switch",
+    "clone",
+    // Only the subcommands in `REMOTE_SUBCOMMANDS`.
+    "remote",
 ];
+
+/// What `git remote` may do (PLAN.md §12, M24). `prune` and `set-head` are left out.
+const REMOTE_SUBCOMMANDS: &[&str] = &["-v", "add", "rename", "set-url", "remove"];
 
 /// Flags that would make an allowed command destructive.
 const FORBIDDEN_FLAGS: &[&str] = &[
@@ -112,6 +120,13 @@ pub(crate) fn run_program_bytes(
         assert!(
             args.contains(&"--cached"),
             "git rm without --cached is not allowed"
+        );
+    }
+    if subcommand == "remote" {
+        let action = args.get(1).copied().unwrap_or_default();
+        assert!(
+            REMOTE_SUBCOMMANDS.contains(&action),
+            "git remote {action} is not allowed"
         );
     }
     if subcommand == "restore" {

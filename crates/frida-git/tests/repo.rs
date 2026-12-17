@@ -280,3 +280,110 @@ fn file_versions_inside_a_bigger_repo_use_collection_relative_paths() {
     assert_eq!(versions.old.as_deref(), Some("url: /a\n"));
     assert_eq!(versions.new.as_deref(), Some("url: /b\n"));
 }
+
+#[test]
+fn remotes_can_be_listed_added_renamed_changed_and_removed() {
+    let s = setup();
+    let repo = Repo::open(&s.a).unwrap();
+    let remotes = repo.remotes().unwrap();
+    assert_eq!(remotes.len(), 1);
+    assert_eq!(remotes[0].name, "origin");
+    assert!(remotes[0].url.ends_with("remote.git"));
+
+    repo.add_remote("upstream", "https://example.com/team/orders.git")
+        .unwrap();
+    repo.rename_remote("upstream", "mirror").unwrap();
+    repo.set_remote_url("mirror", " git@example.com:team/orders.git ")
+        .unwrap();
+    let names: Vec<(String, String)> = repo
+        .remotes()
+        .unwrap()
+        .into_iter()
+        .map(|r| (r.name, r.url))
+        .collect();
+    assert_eq!(names[0].0, "mirror");
+    assert_eq!(names[0].1, "git@example.com:team/orders.git");
+
+    repo.remove_remote("mirror").unwrap();
+    assert_eq!(repo.remotes().unwrap().len(), 1);
+
+    // Names and URLs git would read as options, and command-running transports.
+    for (name, url) in [
+        ("-x", "https://example.com/r.git"),
+        ("two words", "https://example.com/r.git"),
+        ("ok", "--upload-pack=touch /tmp/pwned"),
+        ("ok", "ext::sh -c touch% /tmp/pwned"),
+        ("ok", ""),
+    ] {
+        assert!(
+            matches!(repo.add_remote(name, url), Err(GitError::Blocked(_))),
+            "{name} {url}"
+        );
+    }
+}
+
+#[test]
+fn push_without_upstream_uses_the_only_remote_or_asks_for_one() {
+    let s = setup();
+    let repo = Repo::open(&s.a).unwrap();
+    git(&s.a, &["switch", "-c", "feature"]);
+    repo.rename_remote("origin", "company").unwrap();
+    // The only remote, even when it isn't called origin.
+    repo.push().unwrap();
+    assert_eq!(
+        repo.status().unwrap().upstream.as_deref(),
+        Some("company/feature")
+    );
+
+    git(&s.a, &["switch", "-c", "lonely"]);
+    repo.remove_remote("company").unwrap();
+    let err = repo.push().unwrap_err();
+    assert!(err.to_string().contains("no remote"), "{err}");
+}
+
+#[test]
+fn clone_creates_a_folder_named_after_the_repository() {
+    let s = setup();
+    let remote = s.a.parent().unwrap().join("remote.git");
+    let parent = tempfile::tempdir().unwrap();
+    let dir = frida_git::clone(remote.to_str().unwrap(), parent.path()).unwrap();
+    assert_eq!(dir, parent.path().join("remote"));
+    assert!(dir.join("collection.yaml").is_file());
+    assert_eq!(
+        Repo::open(&dir).unwrap().remotes().unwrap()[0].name,
+        "origin"
+    );
+
+    // The folder is taken now.
+    let again = frida_git::clone(remote.to_str().unwrap(), parent.path());
+    assert!(matches!(again, Err(GitError::Blocked(_))));
+    // Refused before git runs.
+    for url in ["", "-q", "ext::sh -c id", "fd::3"] {
+        assert!(
+            matches!(
+                frida_git::clone(url, parent.path()),
+                Err(GitError::Blocked(_))
+            ),
+            "{url}"
+        );
+    }
+    // A repository that doesn't exist: git's own message.
+    let missing = frida_git::clone("/nowhere/at/all.git", parent.path());
+    assert!(matches!(missing, Err(GitError::Command { .. })));
+}
+
+#[test]
+fn repo_names_from_urls() {
+    for (url, name) in [
+        ("https://github.com/team/orders-api.git", Some("orders-api")),
+        ("https://github.com/team/orders-api/", Some("orders-api")),
+        ("git@github.com:team/orders-api.git", Some("orders-api")),
+        ("ssh://git@host:2222/team/orders", Some("orders")),
+        ("/srv/git/orders.git", Some("orders")),
+        ("C:\\repos\\orders.git", Some("orders")),
+        ("https://host/..", None),
+        ("", None),
+    ] {
+        assert_eq!(frida_git::repo_name(url).as_deref(), name, "{url}");
+    }
+}
