@@ -112,12 +112,17 @@ masked in the inspector, the console, history and curl exports.
 On Linux systems without a Secret Service, Frida falls back to an encrypted file in its data folder, unlocked with
 a password you choose.
 
-A secret can also come from **AWS**. Pick the source in the environment editor's Secrets tab:
+A secret can also come from **AWS**. Pick the source in the environment editor's Secrets tab; a dialog asks for
+the details and can **Test** them:
 
-- **Secrets Manager**: a secret id or ARN, optionally one key of a JSON secret.
-- **Cognito client secret**: a user pool id and app client id; Frida reads the client's secret, e.g. for OAuth2
-  client credentials with the Cognito preset. The region comes from the pool id.
-- **API Gateway key**: an API key id; Frida reads the key's value, e.g. for an `x-api-key` header.
+- **Secrets Manager**: a secret name or ARN, and either the whole secret or one field of a JSON secret (Test lists
+  the fields).
+- **Cognito client secret**: a user pool id (or ARN) and app client id; Frida reads the client's secret, e.g. for
+  OAuth2 client credentials with the Cognito preset.
+- **API Gateway key**: an API key id or ARN; Frida reads the key's value, e.g. for an `x-api-key` header.
+
+An ARN also gives the region. Each value can have its own AWS profile on your machine (**Profile on this machine**
+in the dialog), which wins over the account alias and the environment's profile.
 
 Frida asks which AWS profile to use for an environment the first time it needs one; the choice stays on your
 machine, because profile names differ between people. A secret can instead name an **account alias** (e.g.

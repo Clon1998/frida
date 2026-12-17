@@ -1,5 +1,29 @@
 # Changelog
 
+## M26: AWS secret sources in a dialog (2026-12-17)
+
+### What was built
+- **A dialog for AWS sources**: the Secrets tab shows each AWS source in one line (`shop/dev/db › password`) with
+  **Edit…**; the dialog has the kind, the ids, the region, the profile and the account alias.
+- **ARNs**: secret, user pool and API key ids also take the full ARN; its region is used.
+- **Plain or field secrets**: Secrets Manager values are either the whole secret or one field of a JSON secret.
+  **Test** reads the source once and lists the JSON fields to pick from (never the values).
+- **A profile per value**, on your machine only (`aws-secret-profiles.json`). It wins over the account alias and
+  the environment's profile, and follows the environment when it is renamed, copied or deleted.
+
+### Rust things worth understanding in this milestone
+1. **`splitn` for formats with a fixed number of parts** (`crates/frida-secrets/src/aws.rs`, `parse_arn`). An ARN
+   has six `:`-separated parts, but the last one (the resource) may contain `:` itself. `splitn(6, ':')` stops
+   splitting after five cuts, so the resource stays whole, like Java's `split(":", 6)`.
+2. **Returning a tuple instead of a small struct** (same file, `secret_target` and friends). `(AwsTarget,
+   Option<String>)` hands back the target and the ARN's region together; the caller destructures it with
+   `let (target, region) = ...`. Fine for two closely related values used right away; a struct is better once
+   the values travel further.
+3. **One private enum for files of the same shape** (`crates/frida-core/src/local_state.rs`, `EnvFile`). Local
+   values and per-value profiles are both "scope → environment → name → text", so one set of private helpers
+   takes `EnvFile` and `EnvFile::ALL` lets rename, copy and delete handle both in a loop. A Java enum with a
+   `fileName()` method does the same.
+
 ## M25: One tab bar for all collections (2026-12-17, released as 0.9.0)
 
 ### What was built

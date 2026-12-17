@@ -14,11 +14,12 @@ their own AWS profile, and nothing is stored in the repository.
 
 | Source | What you enter | What Frida reads | IAM permission |
 |---|---|---|---|
-| Secrets Manager | Secret id or ARN, optionally a JSON key | The secret string, or one key of a JSON secret | `secretsmanager:GetSecretValue` |
-| Cognito client secret | User pool id and app client id | The app client's secret, for OAuth2 client credentials | `cognito-idp:DescribeUserPoolClient` |
-| API Gateway key | API key id | The key's value, for an `x-api-key` header | `apigateway:GET` |
+| Secrets Manager | Secret name or ARN; the whole secret or one field of a JSON secret | The secret string, or that field | `secretsmanager:GetSecretValue` |
+| Cognito client secret | User pool id or ARN, and the app client id | The app client's secret, for OAuth2 client credentials | `cognito-idp:DescribeUserPoolClient` |
+| API Gateway key | API key id or ARN | The key's value, for an `x-api-key` header | `apigateway:GET` |
 
-<Screenshot name="aws-secrets" alt="The Secrets tab of an environment with three secrets from AWS: Secrets Manager with a JSON key, a Cognito client secret and an API Gateway key with an account alias." />
+Wherever an id is asked for, you can paste the full ARN instead. Frida then reads the value in the
+ARN's region, even if your profile is set to another one.
 
 ## Set it up
 
@@ -28,18 +29,25 @@ their own AWS profile, and nothing is stored in the repository.
    `~/.aws/credentials`), including SSO profiles. Other file locations can be set in
    **Settings → AWS**.
 
-2. **Add the secret.** In the environment editor, open the **Secrets** tab, add a secret and
-   choose its **Source**: *AWS · Secrets Manager*, *AWS · Cognito client secret* or
-   *AWS · API Gateway key*. Fill in the fields. **Region** is optional: Frida uses the profile's
-   region, and for Cognito the region in the user pool id (`eu-central-1_…`).
+2. **Add the secret.** In the environment editor, open the **Secrets** tab, add a secret and pick
+   its **Source**: *AWS · Secrets Manager*, *AWS · Cognito client secret* or
+   *AWS · API Gateway key*. A dialog opens.
 
-3. **Pick the profile.** Choose the **AWS profile** above the table, or just send a request: Frida
-   asks the first time it needs one. The choice is stored on your machine, because profile names
-   differ from person to person.
+3. **Fill in the dialog.** Paste the name, id or ARN. For Secrets Manager, choose **The whole
+   secret (plain text)** or **One field of a JSON secret**. **Region** is optional: Frida takes it
+   from the ARN, the user pool id or your profile.
 
-4. **Use it** like any variable: `{{dbPassword}}`, `{{clientSecret}}`, `{{apiKey}}`.
+4. **Test.** Frida reads the value once with your profile and shows the region it used. For a
+   JSON secret it lists the field names to pick from; the value itself is never shown. Errors
+   (expired SSO session, missing permission, wrong region) appear right there.
+
+5. **Use it** like any variable: `{{dbPassword}}`, `{{clientSecret}}`, `{{apiKey}}`. The table
+   shows each source in one line, such as `shop/dev/orders-db › password`; **Edit…** opens the
+   dialog again.
 
 </Steps>
+
+<Screenshot name="aws-dialog" alt="The AWS source dialog for a Secrets Manager ARN, set to one field of a JSON secret, with its own profile; Test read it in eu-central-1 and offers the fields username, password and port." />
 
 The file only records the source, never the value:
 
@@ -49,14 +57,30 @@ variables:
     secret: true
     source:
       type: aws-secrets-manager
-      secretId: shop/dev/orders-db
+      secretId: arn:aws:secretsmanager:eu-central-1:111122223333:secret:shop/dev/orders-db
       jsonKey: password
 ```
+
+## Which profile reads a value
+
+Frida decides per value, in this order:
+
+1. **This value's own profile.** Pick one under **Profile on this machine** in the dialog. It is
+   stored on your machine only, so teammates keep theirs.
+2. **The account alias's profile**, if the source has an **Account alias** (see below).
+3. **The environment's profile**, chosen with **AWS profile** above the secrets table. Frida asks
+   the first time it needs one.
+
+So one environment can read secrets from several accounts: give the odd one its own profile, or an
+alias when the whole team needs the same split.
+
+<Screenshot name="aws-secrets" alt="The Secrets tab with three AWS secrets: an API Gateway key, a Cognito client secret with the account alias shared-services, and a Secrets Manager field read with the profile shared-sso." />
 
 ## Several AWS accounts
 
 Secrets are often spread over accounts: the API key in the service's account, a shared client
-secret in a central one. Give a secret an **account** alias, such as `shared-services`. The alias
+secret in a central one. Besides a profile per value, a secret can name an **Account alias**, such
+as `shared-services`. The alias
 is saved in the file, so it is the same for everyone; each person maps it to one of their profiles
 once. Frida asks the first time, and **Settings → AWS → Accounts** lists the mappings. Secrets
 without an alias use the environment's profile.
@@ -75,8 +99,8 @@ written to disk.
   Frida never logs in for you.
 - **Access denied.** The error names the IAM permission the profile is missing (see the table
   above). A secret encrypted with your own KMS key also needs `kms:Decrypt` on that key.
-- **Not found.** Check the region: the secret may be in another one than the profile's. Set
-  **Region** on the secret.
+- **Not found.** Check the region: the secret may be in another one than the profile's. Paste the
+  ARN (it carries the region) or set **Region** in the dialog.
 - **The profile isn't listed.** Frida reads the default AWS CLI files; point **Settings → AWS** to
   yours if they are elsewhere.
 
@@ -113,7 +137,8 @@ A policy for a role that reads all three kinds:
 
 `frida-run` reads the same sources. It uses `--aws-profile`, else `AWS_PROFILE`, else `default`;
 plain credentials (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`) and a CI's OIDC role work too.
-Map account aliases with `--aws-account shared-services=ci-shared`. A value passed as
+Map account aliases with `--aws-account shared-services=ci-shared`; a value's own profile from the
+app doesn't apply there (it is local to your machine). A value passed as
 `FRIDA_SECRET_<name>` wins over the AWS source. See [frida-run](../../guides/cli/).
 
 ## Related

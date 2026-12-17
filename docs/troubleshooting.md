@@ -79,7 +79,9 @@ More in [Authentication and OAuth2](https://clon1998.github.io/frida/how-to/auth
 - **Access denied.** The message names the missing IAM permission (`secretsmanager:GetSecretValue`,
   `cognito-idp:DescribeUserPoolClient` or `apigateway:GET`). A secret encrypted with a customer KMS key also needs
   `kms:Decrypt`.
-- **Not found.** Check the region: set **Region** on the secret if it differs from the profile's.
+- **Not found.** Check the region: paste the ARN (it carries the region) or set **Region** in the source's dialog.
+- **Not sure what is wrong?** Open the secret's dialog (**Edit…**) and click **Test**: it reads the value once and
+  shows AWS's answer, with the profile and region it used.
 - **No profiles to choose from.** Frida reads `~/.aws/config` and `~/.aws/credentials`; set other locations in
   **Settings → AWS**.
 - **An old value after rotating a secret.** Values are cached for 15 minutes: **Refresh secrets** in the
