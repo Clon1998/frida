@@ -27,6 +27,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { AwsProfilePicker } from "./AwsProfilePicker";
+import { AwsSourceDialog } from "./AwsSourceDialog";
+import {
+  AWS_KIND_LABEL,
+  type AwsSource,
+  newSource,
+  sourceId,
+  sourceSummary,
+} from "@/lib/awsSource";
 import { type EnvActions, type EnvTarget, EnvironmentList } from "./EnvironmentList";
 import { useRowIds } from "@/components/request/useRowIds";
 import { NameDialog } from "@/components/workspace/NameDialog";
@@ -349,107 +357,7 @@ interface EnvFormProps {
   onDuplicate: () => void;
 }
 
-type AwsSource = NonNullable<EnvVar["source"]>;
 type SourceKind = "keychain" | AwsSource["type"];
-
-/** The secret sources (PLAN.md §9.1, M17), as offered in the "Source" column. */
-const SOURCE_KINDS: { value: AwsSource["type"]; label: string }[] = [
-  { value: "aws-secrets-manager", label: "Secrets Manager" },
-  { value: "cognito-client-secret", label: "Cognito client secret" },
-  { value: "api-gateway-key", label: "API Gateway key" },
-];
-
-/** An empty source of `kind`, keeping the region and account of `previous` when switching. */
-function newSource(kind: AwsSource["type"], previous: AwsSource | null): AwsSource {
-  const shared = { region: previous?.region ?? null, account: previous?.account ?? null };
-  switch (kind) {
-    case "aws-secrets-manager":
-      return { type: kind, secretId: "", jsonKey: null, ...shared };
-    case "cognito-client-secret":
-      return { type: kind, userPoolId: "", clientId: "", ...shared };
-    case "api-gateway-key":
-      return { type: kind, apiKeyId: "", ...shared };
-  }
-}
-
-/**
- * The fields of an AWS-backed secret: what to read (per source type), plus the optional region
- * and account alias (the alias picks another AWS profile than the environment's, M17).
- */
-function AwsSourceFields({
-  source,
-  onChange,
-}: {
-  source: AwsSource;
-  onChange: (source: AwsSource) => void;
-}) {
-  // `{ ...source, field }` keeps the type: each branch below only sets fields of its own kind.
-  const set = (patch: Partial<AwsSource>) => onChange({ ...source, ...patch } as AwsSource);
-  const optional = (value: string) => value.trim() || null;
-  // Side by side when the cell is wide enough (20rem), else stacked (a container query on the
-  // cell, not the window).
-  return (
-    <div className="@container">
-      <div className="flex flex-col divide-y @xs:flex-row @xs:divide-x @xs:divide-y-0">
-        {source.type === "aws-secrets-manager" && (
-          <>
-            <CellInput
-              className="@xs:flex-[2]"
-              placeholder="secret id or ARN"
-              value={source.secretId}
-              onChange={(e) => set({ secretId: e.target.value })}
-            />
-            <CellInput
-              className="@xs:flex-1"
-              placeholder="JSON key (optional)"
-              value={source.jsonKey ?? ""}
-              onChange={(e) => set({ jsonKey: optional(e.target.value) })}
-            />
-          </>
-        )}
-        {source.type === "cognito-client-secret" && (
-          <>
-            <CellInput
-              className="@xs:flex-[2]"
-              placeholder="user pool id (eu-central-1_…)"
-              value={source.userPoolId}
-              onChange={(e) => set({ userPoolId: e.target.value })}
-            />
-            <CellInput
-              className="@xs:flex-[2]"
-              placeholder="app client id"
-              value={source.clientId}
-              onChange={(e) => set({ clientId: e.target.value })}
-            />
-          </>
-        )}
-        {source.type === "api-gateway-key" && (
-          <CellInput
-            className="@xs:flex-[2]"
-            placeholder="API key id"
-            value={source.apiKeyId}
-            onChange={(e) => set({ apiKeyId: e.target.value })}
-          />
-        )}
-        <CellInput
-          className="@xs:flex-1"
-          placeholder={
-            source.type === "cognito-client-secret" ? "region (pool's)" : "region (profile's)"
-          }
-          value={source.region ?? ""}
-          onChange={(e) => set({ region: optional(e.target.value) })}
-        />
-        <CellInput
-          className="@xs:flex-1"
-          placeholder="account (optional)"
-          title="An AWS account alias, e.g. shared-services. Each person picks the profile for it once; without one, the environment's profile is used."
-          value={source.account ?? ""}
-          onChange={(e) => set({ account: optional(e.target.value) })}
-        />
-      </div>
-    </div>
-  );
-}
 
 /** Edits one environment. Changes are kept here until "Save". */
 function EnvForm({ dir, scope, entry, onRenamed, onDuplicate }: EnvFormProps) {
@@ -506,6 +414,24 @@ function EnvForm({ dir, scope, entry, onRenamed, onDuplicate }: EnvFormProps) {
   };
   /** Secret values the user revealed, by variable name. */
   const [revealed, setRevealed] = useState<Record<string, string>>({});
+  /** The AWS profile chosen for single values on this machine (PLAN.md M26), by name. */
+  const [ownProfiles, setOwnProfiles] = useState<Record<string, string>>({});
+  /** The row whose AWS source dialog is open (its index in `draft.variables`). */
+  const [editingSource, setEditingSource] = useState<number | null>(null);
+  useEffect(() => {
+    void unwrap(commands.getAwsSecretProfiles(scope, original.name)).then(setOwnProfiles, () => {});
+  }, [scope, original.name]);
+  const saveOwnProfile = async (variable: string, profile: string | null) => {
+    try {
+      await unwrap(commands.setAwsSecretProfile(scope, original.name, variable, profile));
+      setOwnProfiles((p) => {
+        const rest = Object.fromEntries(Object.entries(p).filter(([name]) => name !== variable));
+        return profile ? { ...rest, [variable]: profile } : rest;
+      });
+    } catch (e) {
+      showError(e);
+    }
+  };
   const [deleting, setDeleting] = useState(false);
   /** Like Bruno: plain variables and secrets are edited on separate tabs. */
   const [view, setView] = useSubTab(`env:${JSON.stringify(scope)}:${original.name}`, "vars");
@@ -840,11 +766,13 @@ function EnvForm({ dir, scope, entry, onRenamed, onDuplicate }: EnvFormProps) {
                   <Select
                     value={(v.source?.type ?? "keychain") satisfies SourceKind}
                     disabled={isNew}
-                    onValueChange={(kind: SourceKind) =>
+                    onValueChange={(kind: SourceKind) => {
                       updateVar(index, {
                         source: kind === "keychain" ? null : newSource(kind, v.source ?? null),
-                      })
-                    }
+                      });
+                      // A new AWS source needs its ids: ask for them right away.
+                      if (kind !== "keychain") setEditingSource(index);
+                    }}
                   >
                     <SelectTrigger
                       size="sm"
@@ -857,9 +785,9 @@ function EnvForm({ dir, scope, entry, onRenamed, onDuplicate }: EnvFormProps) {
                       <SelectItem value="keychain">
                         {keychain ? "Keychain" : "Local file"}
                       </SelectItem>
-                      {SOURCE_KINDS.map((k) => (
-                        <SelectItem key={k.value} value={k.value}>
-                          AWS · {k.label}
+                      {(Object.keys(AWS_KIND_LABEL) as AwsSource["type"][]).map((k) => (
+                        <SelectItem key={k} value={k}>
+                          AWS · {AWS_KIND_LABEL[k]}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -868,10 +796,41 @@ function EnvForm({ dir, scope, entry, onRenamed, onDuplicate }: EnvFormProps) {
               )}
               <GridCell>
                 {v.secret && v.source ? (
-                  <AwsSourceFields
-                    source={v.source}
-                    onChange={(source) => updateVar(index, { source })}
-                  />
+                  <div className="flex min-w-0 items-center gap-2 pr-1 pl-3">
+                    <span
+                      className="min-w-0 flex-1 truncate font-mono text-xs"
+                      title={sourceId(v.source)}
+                    >
+                      {sourceSummary(v.source)}
+                    </span>
+                    {ownProfiles[v.name] && (
+                      <Badge
+                        variant="outline"
+                        className="shrink-0"
+                        title="The AWS profile for this value, on this machine only"
+                      >
+                        {ownProfiles[v.name]}
+                      </Badge>
+                    )}
+                    {v.source.account && (
+                      <Badge
+                        variant="secondary"
+                        className="shrink-0"
+                        title="Account alias (shared through the file)"
+                      >
+                        {v.source.account}
+                      </Badge>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 shrink-0"
+                      aria-label={`Edit the AWS source of ${v.name}`}
+                      onClick={() => setEditingSource(index)}
+                    >
+                      Edit…
+                    </Button>
+                  </div>
                 ) : v.secret ? (
                   <div className="flex items-center gap-1 pr-1">
                     <CellInput
@@ -977,6 +936,25 @@ function EnvForm({ dir, scope, entry, onRenamed, onDuplicate }: EnvFormProps) {
         })}
       </GridTable>
 
+      {(() => {
+        const v = editingSource !== null ? draft.variables[editingSource] : undefined;
+        return (
+          <AwsSourceDialog
+            open={v?.source != null}
+            onOpenChange={(o) => !o && setEditingSource(null)}
+            scope={scope}
+            environment={original.name}
+            variable={v?.name ?? ""}
+            source={v?.source ?? newSource("aws-secrets-manager", null)}
+            profile={v ? (ownProfiles[v.name] ?? null) : null}
+            onDone={(source, profile) => {
+              if (editingSource === null || !v) return;
+              updateVar(editingSource, { source });
+              if (profile !== (ownProfiles[v.name] ?? null)) void saveOwnProfile(v.name, profile);
+            }}
+          />
+        );
+      })()}
       <ConfirmDialog
         open={deleting}
         title={`Delete environment "${original.name}"?`}

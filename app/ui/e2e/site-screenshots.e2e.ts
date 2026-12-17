@@ -238,32 +238,56 @@ test("OAuth2 with the Cognito preset and a fetched token", async ({ app }) => {
 });
 
 test("secrets from AWS", async ({ app }) => {
-  // Wider than the other shots, so the source fields aren't cut off.
+  // Wider than the other shots, so the summaries aren't cut off.
   await app.setViewportSize({ width: 1600, height: 760 });
   await openWorkspace(app);
   await app.getByTitle("Environments", { exact: true }).click();
   await app.getByRole("menuitem", { name: /Configure collection environments/ }).click();
   await app.getByRole("tab", { name: /^Secrets/ }).click();
-  const secret = async (name: string, source: string, fields: [string, string][]) => {
+  const dialog = app.getByRole("dialog");
+  /** Adds a secret of `kind` and fills the source dialog; `before` runs before Done. */
+  const secret = async (
+    name: string,
+    kind: string,
+    fields: [string, string][],
+    before?: () => Promise<void>,
+  ) => {
     await app.getByPlaceholder("Add secret").click();
     await app.keyboard.type(name);
     const row = app.locator("tr", { has: app.locator(`input[value="${name}"]`) });
     await row.getByLabel("Secret source").click();
-    await app.getByRole("option", { name: source }).click();
-    for (const [placeholder, value] of fields) await row.getByPlaceholder(placeholder).fill(value);
+    await app.getByRole("option", { name: kind }).click();
+    for (const [label, value] of fields) await dialog.getByLabel(label).fill(value);
+    await before?.();
+    await dialog.getByRole("button", { name: "Done" }).click();
   };
-  await secret("dbPassword", "AWS · Secrets Manager", [
-    ["secret id or ARN", "shop/dev/orders-db"],
-    ["JSON key (optional)", "password"],
+  await secret("apiKey", "AWS · API Gateway key", [
+    ["API key id or ARN", "arn:aws:apigateway:eu-central-1::/apikeys/a1b2c3d4e5"],
   ]);
   await secret("clientSecret", "AWS · Cognito client secret", [
-    ["user pool id (eu-central-1_…)", "eu-central-1_AbC123"],
-    ["app client id", "4tq1example"],
+    ["User pool id or ARN", "eu-central-1_AbC123"],
+    ["App client id", "4tq1example"],
+    ["Account alias (optional, shared)", "shared-services"],
   ]);
-  await secret("apiKey", "AWS · API Gateway key", [
-    ["API key id", "a1b2c3d4e5"],
-    ["account (optional)", "shared-services"],
-  ]);
+  // The last one stays open for the dialog's picture: a JSON field, tested, with its own profile.
+  await app.getByPlaceholder("Add secret").click();
+  await app.keyboard.type("dbPassword");
+  const row = app.locator("tr", { has: app.locator('input[value="dbPassword"]') });
+  await row.getByLabel("Secret source").click();
+  await app.getByRole("option", { name: "AWS · Secrets Manager" }).click();
+  await dialog
+    .getByLabel("Secret name or ARN")
+    .fill("arn:aws:secretsmanager:eu-central-1:111122223333:secret:shop/dev/json");
+  await dialog.getByRole("radio", { name: "One field of a JSON secret" }).check();
+  await dialog.getByLabel("Profile on this machine").click();
+  await app.getByRole("option", { name: "shared-sso · SSO" }).click();
+  await dialog.getByRole("button", { name: "Test" }).click();
+  await dialog.getByRole("button", { name: "password" }).click();
+  await dialog.getByRole("button", { name: "Test" }).click();
+  await expect(dialog.getByText(/Read with the profile/)).toBeVisible();
+  await shoot(app, "aws-dialog");
+
+  await dialog.getByRole("button", { name: "Done" }).click();
   await app.getByRole("main").getByRole("button", { name: "Save", exact: true }).click();
   await expect(app.getByText('Saved "local"')).toBeVisible();
   await expect(app.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 10_000 });

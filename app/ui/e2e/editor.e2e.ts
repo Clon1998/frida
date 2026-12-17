@@ -228,10 +228,15 @@ test("a secret from a Cognito app client with an account alias, mapped in the se
   await app.keyboard.type("clientSecret");
   const row = app.locator("tr", { has: app.locator('input[value="clientSecret"]') });
   await row.getByLabel("Secret source").click();
+  // Choosing an AWS source opens its dialog (PLAN.md M26).
   await app.getByRole("option", { name: "AWS · Cognito client secret" }).click();
-  await row.getByPlaceholder("user pool id (eu-central-1_…)").fill("eu-central-1_AbC123");
-  await row.getByPlaceholder("app client id").fill("4tq1example");
-  await row.getByPlaceholder("account (optional)").fill("shared-services");
+  const source = app.getByRole("dialog");
+  await source.getByLabel("User pool id or ARN").fill("eu-central-1_AbC123");
+  await source.getByLabel("App client id").fill("4tq1example");
+  await source.getByLabel("Account alias (optional, shared)").fill("shared-services");
+  await source.getByRole("button", { name: "Done" }).click();
+  await expect(row).toContainText("4tq1example in eu-central-1_AbC123");
+  await expect(row).toContainText("shared-services");
   const saveButton = app.getByRole("main").getByRole("button", { name: "Save", exact: true });
   await saveButton.click();
   await expect(saveButton).toBeDisabled();
@@ -251,11 +256,14 @@ test("a secret from a Cognito app client with an account alias, mapped in the se
     },
   });
 
-  // Switching the source type keeps the region and the account alias.
-  await row.getByLabel("Secret source").click();
-  await app.getByRole("option", { name: "AWS · API Gateway key" }).click();
-  await expect(row.getByPlaceholder("account (optional)")).toHaveValue("shared-services");
-  await expect(row.getByPlaceholder("API key id")).toHaveValue("");
+  // Switching the kind in the dialog keeps the region and the account alias.
+  await row.getByRole("button", { name: "Edit the AWS source of clientSecret" }).click();
+  await source.getByRole("radio", { name: "API Gateway key" }).click();
+  await expect(source.getByLabel("Account alias (optional, shared)")).toHaveValue(
+    "shared-services",
+  );
+  await expect(source.getByLabel("API key id or ARN")).toHaveValue("");
+  await source.getByRole("button", { name: "Cancel" }).click();
 
   // The alias gets its profile in Settings → AWS (per machine).
   await app.keyboard.press("ControlOrMeta+,");
@@ -266,4 +274,50 @@ test("a secret from a Cognito app client with an account alias, mapped in the se
   await app.getByRole("option", { name: "shared-sso (SSO)" }).click();
   await expect(dialog.getByText("shared-services", { exact: true })).toBeVisible();
   expect((await backend(app)).settings.awsAccounts).toEqual({ "shared-services": "shared-sso" });
+});
+
+test("AWS source dialog: an ARN, one field of a JSON secret, and a profile for one value (M26)", async ({
+  app,
+}) => {
+  await openWorkspace(app);
+  await app.getByTitle("Environments", { exact: true }).click();
+  await app.getByRole("menuitem", { name: /Configure collection environments/ }).click();
+  await app.getByRole("tab", { name: /^Secrets/ }).click();
+  await app.getByPlaceholder("Add secret").click();
+  await app.keyboard.type("dbPassword");
+  const row = app.locator("tr", { has: app.locator('input[value="dbPassword"]') });
+  await row.getByLabel("Secret source").click();
+  await app.getByRole("option", { name: "AWS · Secrets Manager" }).click();
+
+  const dialog = app.getByRole("dialog");
+  const arn = "arn:aws:secretsmanager:eu-west-1:111122223333:secret:shop/dev/json";
+  await dialog.getByLabel("Secret name or ARN").fill(arn);
+  await dialog.getByRole("radio", { name: "One field of a JSON secret" }).check();
+  // Done needs the field name; Test lists the fields to pick from.
+  await expect(dialog.getByRole("button", { name: "Done" })).toBeDisabled();
+  await dialog.getByLabel("Profile on this machine").click();
+  await app.getByRole("option", { name: "shared-sso · SSO" }).click();
+  await dialog.getByRole("button", { name: "Test" }).click();
+  await expect(dialog.getByText(/Read with the profile/)).toContainText("shared-sso");
+  await expect(dialog.getByText(/Read with the profile/)).toContainText("eu-west-1");
+  await dialog.getByRole("button", { name: "password" }).click();
+  await expect(dialog.getByRole("textbox", { name: "Field", exact: true })).toHaveValue("password");
+  await dialog.getByRole("button", { name: "Done" }).click();
+
+  // The row shows what is read and this machine's profile for it.
+  await expect(row).toContainText("shop/dev/json › password");
+  await expect(row).toContainText("shared-sso");
+  await app.getByRole("main").getByRole("button", { name: "Save", exact: true }).click();
+  const state = await backend(app);
+  expect(
+    state.environments[0].variables.find((v: { name: string }) => v.name === "dbPassword").source,
+  ).toMatchObject({ type: "aws-secrets-manager", secretId: arn, jsonKey: "password" });
+  // The profile is local state, not in the file.
+  expect(state.awsSecretProfiles).toEqual({ "echo:local": { dbPassword: "shared-sso" } });
+
+  // A failed test shows AWS's answer in the dialog.
+  await row.getByRole("button", { name: "Edit the AWS source of dbPassword" }).click();
+  await dialog.getByLabel("Secret name or ARN").fill("denied/secret");
+  await dialog.getByRole("button", { name: "Test" }).click();
+  await expect(dialog.getByText(/not allowed to read/)).toBeVisible();
 });

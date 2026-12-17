@@ -169,6 +169,9 @@ function initialState() {
     addedCollections: [] as string[],
     /** Local environment values, by `${scopeKey}:${env}` (PLAN.md M24). */
     envOverrides: new Map<string, Record<string, string>>(),
+    /** The environment's AWS profile and the per-value ones (PLAN.md M26). */
+    envAwsProfile: null as string | null,
+    awsSecretProfiles: new Map<string, Record<string, string>>(),
     /** Running sends and runs that can be cancelled, by request/run id. */
     cancelled: new Set<string>(),
     /** Files written by "Save response" (path → response id). */
@@ -778,8 +781,37 @@ const handlers: Record<string, (args: any) => unknown> = {
     { name: "work", sso: true, region: "eu-central-1" },
     { name: "shared-sso", sso: true, region: null },
   ],
-  get_aws_profile: () => null,
-  set_aws_profile: () => null,
+  get_aws_profile: () => state.envAwsProfile,
+  set_aws_profile: ({ profile }) => {
+    state.envAwsProfile = profile;
+    return null;
+  },
+  get_aws_secret_profiles: ({ scope, environment }) =>
+    state.awsSecretProfiles.get(`${scopeKey(scope)}:${environment}`) ?? {},
+  set_aws_secret_profile: ({ scope, environment, variable, profile }) => {
+    const key = `${scopeKey(scope)}:${environment}`;
+    const others = Object.entries(state.awsSecretProfiles.get(key) ?? {}).filter(
+      ([name]) => name !== variable,
+    );
+    state.awsSecretProfiles.set(
+      key,
+      Object.fromEntries(profile ? [...others, [variable, profile]] : others),
+    );
+    return null;
+  },
+  // A secret named like "…/json" is a JSON object; "denied…" fails like a missing permission.
+  check_aws_source: ({ source, profile }) => {
+    const id = source.secretId ?? source.userPoolId ?? source.apiKeyId ?? "";
+    if (id.startsWith("denied"))
+      throw {
+        code: "aws",
+        message: `profile "${profile ?? state.envAwsProfile}" is not allowed to read secret "${id}" (it needs secretsmanager:GetSecretValue)`,
+        hint: null,
+        aws: { environment: "local", global: false, fixCommand: null, account: null },
+      };
+    const region = /^arn:aws:[^:]+:([^:]+):/.exec(id)?.[1] ?? source.region ?? null;
+    return { region, fields: id.endsWith("/json") ? ["username", "password", "port"] : [] };
+  },
   refresh_aws_secrets: () => null,
   set_aws_account_profile: ({ account, profile }) => {
     const others = Object.entries(state.settings.awsAccounts ?? {}).filter(([a]) => a !== account);
@@ -1049,6 +1081,7 @@ export function installFakeBackend() {
       committed: Object.fromEntries(state.committed),
       secrets: Object.fromEntries(state.secrets),
       envOverrides: Object.fromEntries(state.envOverrides),
+      awsSecretProfiles: Object.fromEntries(state.awsSecretProfiles),
       staged: [...state.staged],
       historyResponses: Object.fromEntries(state.historyResponses),
       collectionStates: Object.fromEntries(state.collectionStates),

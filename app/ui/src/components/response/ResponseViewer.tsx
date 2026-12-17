@@ -397,7 +397,7 @@ export function ResponsePanel({
 }
 
 /** A shell command that fixes the error (e.g. `aws sso login`), with a copy button. */
-function FixCommand({ command }: { command: string }) {
+export function FixCommand({ command }: { command: string }) {
   return (
     <div className="mt-1 flex items-center gap-1 rounded-md border bg-muted/40 py-1 pr-1 pl-3">
       <code className="text-xs">{command}</code>

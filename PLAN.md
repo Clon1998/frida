@@ -942,13 +942,13 @@ selects its collection, closing shows the neighbour, positions saved).
 *Status 2026-12-17: done.*
 
 ### M26: AWS secret sources in a dialog (feedback round 9)
-- [ ] The secrets table shows an AWS source as a one-line summary with **Edit**; a dialog configures it: the type
+- [x] The secrets table shows an AWS source as a one-line summary with **Edit**; a dialog configures it: the type
   (Secrets Manager, Cognito client secret, API Gateway key), its fields, the region, the profile and **Test**.
-- [ ] ARNs: every id field also takes the full ARN (secret, user pool, API key). The region comes from the ARN unless
+- [x] ARNs: every id field also takes the full ARN (secret, user pool, API key). The region comes from the ARN unless
   one is set. Stored in the existing fields, so the file format is unchanged; `frida-run` reads them the same way.
-- [ ] Secrets Manager: an explicit choice between the whole secret (plain) and one field of a JSON secret. **Test**
+- [x] Secrets Manager: an explicit choice between the whole secret (plain) and one field of a JSON secret. **Test**
   reads the secret and offers its field names (never values) to pick from.
-- [ ] A profile per value, on this machine only (`aws-secret-profiles.json`, §4.6). Order: the value's own profile,
+- [x] A profile per value, on this machine only (`aws-secret-profiles.json`, §4.6). Order: the value's own profile,
   then the account alias mapping, then the environment's profile. It follows the environment on rename, duplicate,
   move and delete.
 
@@ -956,6 +956,7 @@ selects its collection, closing shows the neighbour, positions saved).
 `frida-core` tests (per-value profile wins over alias and environment), local state tests (saved, renamed, deleted),
 Playwright (configure each type in the dialog, test and pick a field, per-value profile). Manually: Patrick's real
 accounts (an ARN in another region, a JSON field, two profiles in one environment).
+*Status 2026-12-17: built; the manual check with real accounts is open.*
 
 ### Later (backlog, not scheduled)
 - Declarative assertions (Bruno `assert` style).
