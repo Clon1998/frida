@@ -5,7 +5,8 @@
 ### What was built
 - In the **Show all collections** view, the tabs of every collection share one tab bar, in the order they were
   opened and labelled with their collection. Clicking a tab selects its collection; closing one shows its neighbour,
-  whichever collection it belongs to. Showing one collection keeps the per-collection tab bars.
+  whichever collection it belongs to. The order survives a restart (each collection saves its tabs' positions in
+  `state/<collection id>.json`). Showing one collection keeps the per-collection tab bars.
 
 ### Rust things worth understanding in this milestone
 UI only, no Rust changes. Worth knowing instead: tabs are still stored per collection; the shared order is derived in

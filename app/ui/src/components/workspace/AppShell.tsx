@@ -261,12 +261,18 @@ function usePersistTabs() {
       clearTimeout(timer);
       const collections = useWorkspace.getState().workspace?.collections ?? [];
       const saves: Promise<unknown>[] = [];
-      for (const [dir, c] of Object.entries(useTabs.getState().byCollection)) {
+      const { byCollection, order } = useTabs.getState();
+      for (const [dir, c] of Object.entries(byCollection)) {
         const id = collections.find((col) => col.dir === dir)?.id;
         if (!id || !c.restored) continue;
         saves.push(
           commands.saveCollectionState(id, {
             openTabs: c.tabs.map((t) => t.path),
+            // Positions in the tab bar shared by all collections, compared across collections.
+            tabRanks: c.tabs.map((t) => {
+              const rank = order.indexOf(tabKey(dir, t.path));
+              return rank < 0 ? order.length : rank;
+            }),
             activeTab: c.active,
             expandedFolders: c.expanded,
           }),

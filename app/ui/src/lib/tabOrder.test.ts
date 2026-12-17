@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { neighbourAfterClose, nextTabOrder, splitTabKey, tabKey } from "./tabOrder";
+import { neighbourAfterClose, nextTabOrder, sortByRanks, splitTabKey, tabKey } from "./tabOrder";
 
 const a = (path: string) => tabKey("/a", path);
 const b = (path: string) => tabKey("/a/b", path);
@@ -40,5 +40,13 @@ describe("tab order across collections", () => {
     expect(neighbourAfterClose(before, [a("1"), a("3"), b("4")], [b("2")])).toBe(a("3"));
     expect(neighbourAfterClose(before, [a("1"), b("2")], [a("3"), b("4")])).toBe(b("2"));
     expect(neighbourAfterClose(before, [], before)).toBeNull();
+  });
+
+  it("restores the saved order across collections, leaving new tabs in place", () => {
+    // Restored collection by collection: /a first, then /a/b.
+    const ranks = { [a("x")]: 2, [b("y")]: 0, [a("z")]: 1 };
+    const order = [a("x"), a("new"), a("z"), b("y")];
+    expect(sortByRanks(order, ranks)).toEqual([b("y"), a("new"), a("z"), a("x")]);
+    expect(sortByRanks([a("x")], {})).toEqual([a("x")]);
   });
 });

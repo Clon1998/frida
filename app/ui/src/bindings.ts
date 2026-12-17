@@ -669,6 +669,12 @@ export type CollectionSettings = {
 export type CollectionState = {
 	/**  Collection-relative paths of the open request tabs, in tab order. */
 	openTabs?: string[],
+	/**
+	 *  For each of `open_tabs`, its position in the tab bar shared by all collections (the
+	 *  "all collections" view, PLAN.md M25), so that order survives a restart. Positions of
+	 *  different collections are compared with each other; empty in older files.
+	 */
+	tabRanks?: number[],
 	activeTab?: string | null,
 	/**  Folders expanded in the sidebar tree. */
 	expandedFolders?: string[],

@@ -228,6 +228,10 @@ pub enum ThemePreference {
 pub struct CollectionState {
     /// Collection-relative paths of the open request tabs, in tab order.
     pub open_tabs: Vec<String>,
+    /// For each of `open_tabs`, its position in the tab bar shared by all collections (the
+    /// "all collections" view, PLAN.md M25), so that order survives a restart. Positions of
+    /// different collections are compared with each other; empty in older files.
+    pub tab_ranks: Vec<u32>,
     pub active_tab: Option<String>,
     /// Folders expanded in the sidebar tree.
     pub expanded_folders: Vec<String>,
@@ -533,6 +537,14 @@ mod tests {
     }
 
     #[test]
+    fn collection_state_from_before_tab_ranks_loads() {
+        let state: CollectionState =
+            serde_json::from_str(r#"{ "openTabs": ["a.yaml"], "activeTab": "a.yaml" }"#).unwrap();
+        assert_eq!(state.open_tabs, ["a.yaml"]);
+        assert!(state.tab_ranks.is_empty());
+    }
+
+    #[test]
     fn settings_from_before_a_field_existed_load_with_its_default() {
         let settings: AppSettings =
             serde_json::from_str(r#"{ "recentWorkspaces": ["/a"] }"#).unwrap();
@@ -597,6 +609,7 @@ mod tests {
         let id = "7f1c2e4a-0b5e-4a8e-9f1a-2c3d4e5f6a7b";
         let state = CollectionState {
             open_tabs: vec!["a.yaml".into(), "orders/b.yaml".into()],
+            tab_ranks: vec![3, 0],
             active_tab: Some("a.yaml".into()),
             expanded_folders: vec!["orders".into()],
             active_environment: Some("dev".into()),

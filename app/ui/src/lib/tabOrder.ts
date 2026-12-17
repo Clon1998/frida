@@ -56,3 +56,15 @@ export function neighbourAfterClose(before: string[], after: string[], closed: s
   if (later) return later;
   return [...before.slice(0, first)].reverse().find((key) => remaining.has(key)) ?? null;
 }
+
+/**
+ * Puts the tabs with a saved position (`ranks`, by key) back in that order after a restart.
+ * Collections are restored one by one, so this runs after each: ranked tabs are sorted among the
+ * places ranked tabs hold, tabs without a rank (opened meanwhile) stay where they are.
+ */
+export function sortByRanks(order: string[], ranks: Record<string, number>): string[] {
+  const ranked = order.filter((key) => ranks[key] !== undefined);
+  ranked.sort((x, y) => (ranks[x] ?? 0) - (ranks[y] ?? 0));
+  let next = 0;
+  return order.map((key) => (ranks[key] !== undefined ? (ranked[next++] ?? key) : key));
+}

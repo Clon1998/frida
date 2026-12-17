@@ -87,6 +87,16 @@ test("the sidebar can list all collections, and working in one selects it", asyn
   await expect(tab(app, "health.yaml")).toContainText("Echo API");
   await expect(tab(app, "invoices.yaml")).toContainText("Billing");
   await expect(picker("Echo API")).toBeVisible();
+  // Their places in the shared bar are saved with each collection's tabs, for the next start.
+  await expect
+    .poll(async () => {
+      const states = (await backend(app)).collectionStates;
+      return [
+        states["b111ing0-0000-4000-8000-000000000002"]?.tabRanks,
+        states["c0ffee00-0000-4000-8000-000000000001"]?.tabRanks,
+      ];
+    })
+    .toEqual([[0], [1]]);
   // Clicking a tab selects its collection; closing it shows its neighbour in the bar.
   await tab(app, "invoices.yaml").click();
   await expect(picker("Billing")).toBeVisible();

@@ -1,6 +1,7 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FolderModel } from "@/lib/model";
+import { tabKey } from "@/lib/tabOrder";
 import { useEnvs } from "./envs";
 import {
   type CollectionTab,
@@ -381,5 +382,34 @@ describe("reopening closed tabs", () => {
     expect(state()?.tabs.map((t) => t.path)).toEqual(["orders"]);
     expect(tabAt("orders").draft.docs).toBe("WIP");
     expect(tabAt("orders").conflict?.docs).toBe("Pulled");
+  });
+});
+
+describe("one tab bar for all collections (PLAN.md M25)", () => {
+  beforeEach(() => {
+    useTabs.setState({ byCollection: {}, order: [], ranks: {} });
+    mockIPC((cmd, args) => {
+      if (cmd === "read_folder") return folder;
+      if (cmd === "get_drafts") return [];
+      if (cmd === "get_collection_state") {
+        // Saved as: a/one, b/two, a/three, b/four.
+        return (args as { collectionId: string }).collectionId === "a"
+          ? { openTabs: ["one", "three"], tabRanks: [0, 2], activeTab: "one", expandedFolders: [] }
+          : { openTabs: ["two", "four"], tabRanks: [1, 3], activeTab: "two", expandedFolders: [] };
+      }
+      return null;
+    });
+  });
+  afterEach(() => clearMocks());
+
+  it("restores the shared tab order after a restart", async () => {
+    await useTabs.getState().restore("/a", "a");
+    await useTabs.getState().restore("/b", "b");
+    expect(useTabs.getState().order).toEqual([
+      tabKey("/a", "one"),
+      tabKey("/b", "two"),
+      tabKey("/a", "three"),
+      tabKey("/b", "four"),
+    ]);
   });
 });

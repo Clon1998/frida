@@ -932,11 +932,12 @@ unchanged). Manually: Open in Terminal on macOS, clone a private repo over SSH.
 - [x] Closing the active tab shows its neighbour in the shared bar, also from another collection; "Close others /
   to the left / to the right / saved / all" and the unsaved-changes question work across collections.
 - [x] One preview tab in the shared bar; Ctrl+Tab and ⌘1…9 move through all tabs. Turning the view on restores
-  the saved tabs of every collection.
+  the saved tabs of every collection, in the shared order of the last session.
 
 **Acceptance:** Vitest `lib/tabOrder.test.ts` (order across collections, renames and previews keep their place,
-neighbour after closing); Playwright `e2e/workflow.e2e.ts` (tabs of two collections side by side, clicking a tab
-selects its collection, closing shows the neighbour).
+neighbour after closing, saved positions), `stores/tabs.test.ts` (the shared order comes back after a restart),
+`crates/frida-core/src/local_state.rs` (older state files load without positions); Playwright `e2e/workflow.e2e.ts` (tabs of two collections side by side, clicking a tab
+selects its collection, closing shows the neighbour, positions saved).
 *Status 2026-12-17: done.*
 
 ### Later (backlog, not scheduled)
@@ -1352,9 +1353,10 @@ Deviations from and clarifications of this plan, newest last.
 - **2026-12-17 (M25) One tab bar in the "all collections" view (Patrick's review).** Replaces M22's "tabs stay per
   collection" for that view: switching collections replaced the whole tab bar, which felt like losing your place.
   Tabs are still stored and persisted per collection (`state/{collectionId}.json`, drafts), so turning the view off
-  gives every collection its own bar back and nothing in local state changes. The shared order is kept in the tabs
-  store (`order`, updated in the one place tabs change) and not persisted: after a restart it follows the collection
-  order. The active tab's collection is the active collection, so the environment picker, History and Git always
+  gives every collection its own bar back. The shared order is kept in the tabs store (`order`, updated in the one
+  place tabs change). For restarts, each collection's state saves its tabs' positions in that order
+  (`tabRanks`, parallel to `openTabs`, §4.6); restoring sorts by them, collection by collection. No new file, and
+  older state files simply have no positions. The active tab's collection is the active collection, so the environment picker, History and Git always
   match the tab you look at. "Reopen closed tab" stays per collection (the active one).
 - **2026-12-17 (M24) "Open in Terminal" starts a fixed program with the folder as its only argument** (or working
   directory), never through a shell, so a folder name can't inject a command.

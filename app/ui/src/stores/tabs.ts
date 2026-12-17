@@ -8,7 +8,13 @@ import {
 } from "@/bindings";
 import { showError, toApiError, unwrap } from "@/lib/api";
 import { type CollectionModel, type FolderModel, fromRust, type RequestModel } from "@/lib/model";
-import { neighbourAfterClose, nextTabOrder, splitTabKey, tabKey } from "@/lib/tabOrder";
+import {
+  neighbourAfterClose,
+  nextTabOrder,
+  sortByRanks,
+  splitTabKey,
+  tabKey,
+} from "@/lib/tabOrder";
 import { isUnder } from "@/lib/tree";
 import { useDialogs } from "./dialogs";
 import { envEditorDirty, useEnvs } from "./envs";
@@ -139,6 +145,8 @@ interface TabsState {
    * collections" view shows one tab bar for all of them in this order (PLAN.md M25).
    */
   order: string[];
+  /** Saved positions in {@link order} from the last session, by tab key, until reopened. */
+  ranks: Record<string, number>;
   /** Shows tab `path` of collection `dir`, selecting that collection if it isn't already. */
   showTab: (dir: string, path: string) => void;
 
@@ -421,6 +429,7 @@ export const useTabs = create<TabsState>((set, get) => {
   return {
     byCollection: {},
     order: [],
+    ranks: {},
 
     showTab: (dir, path) => {
       const workspace = useWorkspace.getState();
@@ -674,6 +683,17 @@ export const useTabs = create<TabsState>((set, get) => {
           preview: null,
           restored: true,
         }));
+        // Their places in the tab bar shared by all collections (PLAN.md M25).
+        const saved = Object.fromEntries(
+          state.openTabs.flatMap((path, i) => {
+            const rank = state.tabRanks?.[i];
+            return rank === undefined ? [] : [[tabKey(dir, path), rank]];
+          }),
+        );
+        set((s) => {
+          const ranks = { ...s.ranks, ...saved };
+          return { ranks, order: sortByRanks(s.order, ranks) };
+        });
       } catch (e) {
         showError(e);
       }
