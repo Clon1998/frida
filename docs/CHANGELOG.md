@@ -1,6 +1,6 @@
 # Changelog
 
-## M26: AWS secret sources in a dialog (2026-12-17)
+## M26: AWS secret sources in a dialog (2026-12-17, released as 0.10.0)
 
 ### What was built
 - **A dialog for AWS sources**: the Secrets tab shows each AWS source in one line (`shop/dev/db › password`) with
