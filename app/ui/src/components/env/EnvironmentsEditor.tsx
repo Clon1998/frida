@@ -648,7 +648,7 @@ function EnvForm({ dir, scope, entry, onRenamed, onDuplicate }: EnvFormProps) {
   const rowIds = secrets ? secretIds : varIds;
 
   return (
-    <div className="flex max-w-4xl flex-col gap-3">
+    <div className="flex max-w-6xl flex-col gap-3">
       {/* Wraps in a narrow pane: name and colors first, the buttons move to the next line. */}
       <div className="flex flex-wrap items-end gap-x-2 gap-y-3">
         <label className="flex w-64 max-w-full flex-col gap-1 text-sm">
@@ -776,8 +776,9 @@ function EnvForm({ dir, scope, entry, onRenamed, onDuplicate }: EnvFormProps) {
         }}
         columns={[
           { label: "", width: "2.25rem" },
-          { label: secrets ? "Secret" : "Variable", width: "30%" },
-          ...(secrets ? [{ label: "Source", width: "7.5rem" }] : []),
+          // Secrets need room for the source and its fields (AWS ids are long).
+          { label: secrets ? "Secret" : "Variable", width: secrets ? "22%" : "30%" },
+          ...(secrets ? [{ label: "Source", width: "13.5rem" }] : []),
           { label: "Value" },
           { label: "", width: "2.25rem" },
         ]}
