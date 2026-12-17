@@ -1,6 +1,8 @@
 /* Starlight theme: the indigo of the app icon (assets/app-icon.svg) as the accent color.
    Dark mode is Starlight's default (`:root`), light mode overrides it. */
 :root {
+  /* Headlines on the landing page only; the docs keep Starlight's system font. */
+  --frida-display: "Figtree", var(--sl-font);
   --sl-color-accent-low: #1e1b4b;
   --sl-color-accent: #6366f1;
   --sl-color-accent-high: #c7d2fe;
@@ -11,81 +13,171 @@
   --sl-color-accent-high: #312e81;
 }
 
-/* --- Landing page (src/content/docs/index.mdx) --- */
-
-/* A soft glow behind the hero, in the accent color. */
-[data-has-hero] .main-frame {
-  background: radial-gradient(
-      ellipse 80rem 32rem at 50% -8rem,
-      color-mix(in srgb, var(--sl-color-accent) 22%, transparent),
-      transparent 70%
-    )
-    no-repeat;
-}
+/* --- Landing page (src/content/docs/index.mdx, components in src/components/) --- */
 
 /* The landing page uses the whole width, not the docs' reading width. */
 [data-has-hero] {
   --sl-content-width: 72rem;
 }
 
-.landing-heading {
-  margin: 4rem auto 1.5rem;
-  max-width: 40rem;
-  text-align: center;
-}
-.landing-heading h2 {
+/* Section headings: Figtree (src/styles/figtree.css, loaded by the hero). */
+[data-has-hero] .ts-title {
   margin: 0;
-  font-size: var(--sl-text-3xl);
+  font-family: var(--frida-display);
+  font-weight: 560;
   letter-spacing: -0.02em;
+  line-height: 1.05;
   color: var(--sl-color-white);
-}
-.landing-heading p {
-  margin: 0.75rem 0 0;
-  color: var(--sl-color-gray-2);
+  text-wrap: balance;
 }
 
-.pillars {
+/* Try it: the demo first, its title and link below the result. */
+.tryit {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-  gap: 1.5rem 2rem;
-  margin-top: 4rem;
-  padding: 1.5rem 0;
-  border-block: 1px solid var(--sl-color-hairline);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem;
+  padding-block: 4.5rem;
 }
-.pillars strong {
-  display: block;
-  margin-bottom: 0.25rem;
-  color: var(--sl-color-white);
+.tryit-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem 3rem;
+  align-items: start;
 }
-.pillars p {
+@media (min-width: 64rem) {
+  .tryit-text {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  }
+  /* The heading on the left, its explanation and link together on the right. */
+  .tryit-text .ts-title {
+    grid-row: span 2;
+  }
+  .tryit-text :is(p, a) {
+    grid-column: 2;
+  }
+}
+.tryit-text .ts-title {
+  font-size: clamp(1.9rem, 3.6vw, 2.6rem);
+}
+.tryit-text p {
   margin: 0;
+  color: var(--sl-color-gray-2);
+}
+.tryit-text a,
+.showcase a {
+  font-weight: 600;
+  color: var(--sl-color-text-accent);
+  text-underline-offset: 0.2em;
+}
+
+/* The same run in two places, side by side at the same scale; captions at the seam. */
+.pair {
+  padding-block: 5rem 4rem;
+}
+.pair > .ts-title {
+  margin-bottom: 2rem;
+  max-width: 18ch;
+  font-size: clamp(2.4rem, 5.5vw, 4.25rem);
+}
+.pair-views {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem;
+  align-items: start;
+}
+@media (min-width: 64rem) {
+  .pair-views {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+}
+.pair figure {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+}
+.pair figcaption {
   font-size: var(--sl-text-sm);
   color: var(--sl-color-gray-2);
 }
-
-.closing {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1rem;
-  margin: 5rem 0 2rem;
-  padding: 3rem 1.5rem;
-  border-radius: 1rem;
-  text-align: center;
-  background: var(--sl-color-accent-low);
+.pair figcaption a {
+  color: inherit;
 }
-.closing h2 {
+
+/* Everything else, then the honest part: what's missing, and where to read more. */
+.rest {
+  padding-block: 4rem;
+}
+.rest > .ts-title {
+  margin-bottom: 2.5rem;
+  padding-inline-start: clamp(0rem, 12vw, 10rem);
+  font-size: clamp(2.4rem, 5.5vw, 4.25rem);
+}
+.limits {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem 3rem;
+  margin-top: 3.5rem;
+}
+@media (min-width: 64rem) {
+  .limits {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+.limits > div {
+  display: grid;
+  gap: 0.6rem;
+  align-content: start;
+}
+.limits h3 {
   margin: 0;
-  font-size: var(--sl-text-3xl);
+  font-size: var(--sl-text-lg);
   color: var(--sl-color-white);
 }
-.closing p {
+.limits p,
+.limits ul {
   margin: 0;
   color: var(--sl-color-gray-2);
+  font-size: var(--sl-text-sm);
+  line-height: 1.65;
 }
-.closing .buttons {
+.limits ul {
+  padding-inline-start: 1.1rem;
+}
+.limits a {
+  color: var(--sl-color-white);
+}
+
+/* Download, with the Westie from the app icon. */
+.get {
+  margin-block: 3rem 2rem;
+  padding-top: 4rem;
+}
+.get-head {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.75rem 1rem;
+  align-items: flex-end;
+  gap: 1.5rem 2.5rem;
+  margin-bottom: 2.5rem;
+}
+.get-head .ts-title {
+  font-size: clamp(2.6rem, 6.5vw, 5rem);
+}
+.get-head p {
+  margin: 0.75rem 0 0;
+  max-width: 46ch;
+  color: var(--sl-color-gray-2);
+}
+.get-head p a {
+  color: var(--sl-color-text-accent);
+  font-weight: 600;
+}
+.westie {
+  flex: none;
+  width: clamp(6rem, 14vw, 9.5rem);
+  aspect-ratio: 1494 / 1281;
+  background: var(--sl-color-accent);
+  mask: var(--westie) center / contain no-repeat;
+  -webkit-mask: var(--westie) center / contain no-repeat;
 }

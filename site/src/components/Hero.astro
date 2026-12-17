@@ -3,43 +3,56 @@
  * Replaces Starlight's hero (astro.config.mjs → `components.Hero`); only the landing page has
  * `hero` in its front matter. Custom, so the links can use the base path and the download
  * button can name the visitor's OS.
+ *
+ * Layout: the design skill's "steps" opening. The headline's second line steps in to meet a
+ * small example, the file of a request; below it the same request opens in the app.
  */
-import { LinkButton } from "@astrojs/starlight/components";
+import { Code } from "@astrojs/starlight/components";
 import { latestRelease } from "../lib/release";
 import Screenshot from "./Screenshot.astro";
+import "../styles/figtree.css";
+import "../styles/ts-button.css";
 
 const base = import.meta.env.BASE_URL;
 const release = await latestRelease();
+
+// The request the screenshot below shows, as its file starts.
+const createOrder = `name: "Create order"
+method: POST
+url: "{{baseUrl}}/orders"
+body:
+  mode: json
+  json: '{ "qty": 2 }'`;
 ---
 
-<div class="hero not-content">
-  <div class="copy">
-    <a class="badge" href={`${base}changelog/`}>
-      {release.version ? `v${release.version}` : "Latest release"}
-      <span>Free & open source (MIT) · macOS · Windows · Linux</span>
-    </a>
-    <h1 id="_top" data-page-title>
-      Your API requests,<br /><span class="accent">as files in your repo.</span>
-    </h1>
-    <p class="tagline">
-      Frida is a fast, local-first desktop HTTP client. Requests are plain YAML next to your code,
-      secrets stay in your OS keychain, and there is no account, no cloud and no telemetry.
-    </p>
-    <div class="actions">
-      <LinkButton href={`${base}download/`} icon="download" iconPlacement="start" data-download>
-        Download
-      </LinkButton>
-      <LinkButton href={`${base}quick-start/`} variant="secondary" icon="right-arrow">
-        Quick start
-      </LinkButton>
-      <LinkButton href="https://github.com/Clon1998/frida" variant="minimal" icon="github" iconPlacement="start">
-        GitHub
-      </LinkButton>
-    </div>
+<section class="opening not-content">
+  <h1 id="_top" data-page-title class="ts-title">
+    Your API requests, <span>as files in your repo.</span>
+  </h1>
+  <div class="work">
+    <Code code={createOrder} lang="yaml" title="orders/create-order.yaml" />
   </div>
+  <p class="context">
+    Frida is a desktop HTTP client that saves each request as a plain YAML file next to your code.
+    Your team gets them with <code>git pull</code>. No account, no cloud.
+  </p>
+  <div class="action">
+    <a class="ts-button" href={`${base}download/`} data-download>Download</a>
+    <p class="links">
+      <a href={`${base}quick-start/`}>Quick start</a>
+      <a href="https://github.com/Clon1998/frida">GitHub</a>
+    </p>
+    <p class="meta">
+      <a href={`${base}changelog/`}>{release.version ? `Version ${release.version}` : "Latest release"}</a>,
+      free and open source, for macOS, Windows and Linux.
+    </p>
+  </div>
+</section>
+
+<div class="working">
   <Screenshot
     name="request"
-    alt="Frida sending a POST request with a JSON body; the response is shown on the right."
+    alt="The same Create order request in Frida: the JSON body on the left, the server's response on the right."
     eager
   />
 </div>
@@ -51,68 +64,97 @@ const release = await latestRelease();
   const button = document.querySelector<HTMLAnchorElement>("[data-download]");
   if (os && button && !/Android|iPhone|iPad/.test(ua)) {
     button.href += `#${os.toLowerCase()}`;
-    button.lastChild!.textContent = ` Download for ${os}`;
+    button.textContent = `Download for ${os}`;
   }
 </script>
 
 <style>
-  .hero {
+  .opening {
     display: grid;
-    gap: 3rem;
-    padding-block: 2rem 1rem;
-  }
-  .copy {
-    display: flex;
-    flex-direction: column;
+    gap: clamp(1rem, 2vw, 2rem) clamp(1rem, 2.5vw, 2.5rem);
     align-items: center;
-    text-align: center;
-    gap: 1.25rem;
-    max-width: 46rem;
-    margin-inline: auto;
-  }
-  .badge {
-    display: inline-flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 0.5rem;
-    padding: 0.3rem 0.9rem;
-    border: 1px solid var(--sl-color-accent);
-    border-radius: 999px;
-    background: var(--sl-color-accent-low);
-    color: var(--sl-color-accent-high);
-    font-size: var(--sl-text-sm);
-    font-weight: 600;
-    text-decoration: none;
-  }
-  .badge span {
-    font-weight: 400;
-    color: var(--sl-color-gray-2);
-  }
-  @media (max-width: 30rem) {
-    .badge span {
-      display: none;
-    }
+    grid-template-columns: minmax(0, 1fr) minmax(0, 4fr) minmax(0, 3fr);
+    grid-template-areas:
+      "title title title"
+      "context context work"
+      "action action work";
+    padding-block: clamp(2rem, 6vw, 5rem) clamp(2rem, 4vw, 3.5rem);
   }
   h1 {
+    grid-area: title;
+    align-self: end;
     margin: 0;
-    font-size: clamp(2.25rem, 6vw, 3.75rem);
-    line-height: 1.1;
+    font-size: clamp(2.3rem, 5.6vw, 4.6rem);
+    line-height: 0.99;
     letter-spacing: -0.03em;
-    font-weight: 800;
     color: var(--sl-color-white);
+    text-wrap: balance;
   }
-  .accent {
-    color: var(--sl-color-accent-high);
+  /* The second line steps in to meet the example. */
+  h1 span {
+    display: block;
+    padding-inline-start: 12%;
   }
-  .tagline {
+  .work {
+    grid-area: work;
+    align-self: start;
+  }
+  .work :global(pre) {
+    font-size: 0.78rem;
+  }
+  .context {
+    grid-area: context;
+    align-self: end;
     margin: 0;
-    font-size: clamp(1.05rem, 2.2vw, 1.25rem);
+    max-width: 41ch;
+    font-size: clamp(1.1rem, 1.5vw, 1.3rem);
+    line-height: 1.45;
     color: var(--sl-color-gray-2);
   }
-  .actions {
+  .context code {
+    font-size: 0.85em;
+  }
+  .action {
+    grid-area: action;
+    align-self: start;
     display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 0.75rem 1rem;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.9rem;
+  }
+  .links {
+    display: flex;
+    gap: 1.25rem;
+    margin: 0;
+    font-weight: 600;
+  }
+  .links a {
+    color: var(--sl-color-white);
+    text-underline-offset: 0.2em;
+  }
+  .meta {
+    margin: 0;
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-3);
+  }
+  .meta a {
+    color: inherit;
+  }
+  .working {
+    margin-bottom: clamp(3rem, 8vw, 6rem);
+  }
+
+  @media (max-width: 760px) {
+    .opening {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 5fr);
+      grid-template-areas:
+        "title title"
+        "context context"
+        ". work"
+        "action action";
+    }
+    h1 span {
+      padding-inline-start: 13%;
+    }
   }
 </style>

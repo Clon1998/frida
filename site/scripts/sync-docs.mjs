@@ -80,5 +80,7 @@ DOCS.forEach(convert);
 // The app icon is the logo and favicon; assets/ stays its only copy in git.
 fs.copyFileSync(path.join(REPO_DIR, "assets/app-icon.svg"), path.join(SITE_DIR, "public/favicon.svg"));
 fs.copyFileSync(path.join(REPO_DIR, "assets/app-icon.svg"), path.join(SITE_DIR, "src/assets/logo.svg"));
+// The Westie from the app's start screen, for the landing page's closing section.
+fs.copyFileSync(path.join(REPO_DIR, "app/ui/public/westie.svg"), path.join(SITE_DIR, "public/westie.svg"));
 
 console.log(`sync-docs: ${DOCS.length} pages from docs/`);

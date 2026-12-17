@@ -13,28 +13,22 @@ lastUpdated: false
 pagefind: false
 ---
 
-import { CardGrid, Code, LinkButton, LinkCard } from "@astrojs/starlight/components";
+import { Code, FileTree } from "@astrojs/starlight/components";
 import Downloads from "../../components/Downloads.astro";
+import EnvDemo from "../../components/EnvDemo.astro";
 import Features from "../../components/Features.astro";
 import Screenshot from "../../components/Screenshot.astro";
 import Showcase from "../../components/Showcase.astro";
 
-export const requestYaml = `version: 1
-name: "Get order"
-seq: 2
-method: GET
-url: "{{baseUrl}}/orders/:orderId?expand=items"
-headers:
-- name: X-Correlation-Id
-  value: "{{$uuid}}"
-  enabled: true
-auth:
-  mode: inherit
-scripts:
-  post: |
-    fri.setVar("lastOrderId", res.body.id);
-tests: |
-  test("status is 200", () => expect(res.status).to.equal(200));`;
+export const secretEnv = `version: 1
+name: dev
+variables:
+  - name: baseUrl
+    value: https://orders.dev.example.com
+  - name: clientId
+    value: orders-web
+  - name: clientSecret
+    secret: true`;
 
 export const runOutput = `$ frida-run collections/orders-api --env ci
 Frida · Orders API · ci (3 requests)
@@ -44,124 +38,130 @@ Frida · Orders API · ci (3 requests)
 
 3 requests: 3 passed (62 ms)`;
 
-<div class="pillars not-content">
-  <div>
-    <strong>Local-first</strong>
-    <p>No account, no cloud sync, no telemetry. Frida only goes online for what you ask it to do, plus an update check you can switch off.</p>
-  </div>
-  <div>
-    <strong>Git-native</strong>
-    <p>Collections are folders of YAML files. Commit them next to the API they test and review changes in pull requests.</p>
-  </div>
-  <div>
-    <strong>Fast and small</strong>
-    <p>Built with Rust and Tauri: a native app that starts quickly and uses your system's webview, not a bundled browser.</p>
-  </div>
-</div>
+{/* The opening (title, example, download) is src/components/Hero.astro. */}
 
-<Showcase eyebrow="Plain files" title="Your collection is just a folder">
+<Showcase title="One request, one file">
   <p>
-    Every request is one readable YAML file. Rename a request and its file follows; reorder and only
-    one line changes. Your team gets the same requests with a <code>git pull</code>.
+    A collection is a folder. Each request is a YAML file in it, folders are folders. Rename a
+    request and its file follows; reorder requests and one line changes.
   </p>
-  <ul>
-    <li>Collections can live inside your API's repository.</li>
-    <li>Secret values are never written, only <code>secret: true</code>.</li>
-    <li>Atomic writes, versioned files, clean diffs.</li>
-  </ul>
+  <p>
+    Put the folder next to the API it tests, in the same repository, so a change to the API and
+    to its requests lands in one pull request.
+  </p>
   <div slot="media">
-    <Code code={requestYaml} lang="yaml" title="collections/orders-api/orders/get-order.yaml" />
+    <FileTree>
+    - orders-service/
+      - src/
+      - collections/
+        - orders-api/
+          - collection.yaml
+          - environments/
+            - local.yaml
+            - dev.yaml
+          - orders/
+            - folder.yaml
+            - **create-order.yaml**
+            - get-order.yaml
+    </FileTree>
   </div>
 </Showcase>
 
-<Showcase eyebrow="Git panel" title="Review API changes like code" flip>
+<section class="tryit not-content">
+  <EnvDemo />
+  <div class="tryit-text">
+    <h2 class="ts-title">Shared values in git, yours on your machine</h2>
+    <p>
+      Environments are committed with the collection, so everyone sends to the same places. When
+      you need your own value, a local port or your test user, keep it on this machine: the file
+      stays as it is and git has nothing to report.
+    </p>
+    <a href={`${import.meta.env.BASE_URL}how-to/environments/`}>How environments and local values work</a>
+  </div>
+</section>
+
+<Showcase title="Every change is a diff you can review" flip>
   <p>
-    See what changed in a side-by-side diff, stage it and commit, push or pull, and switch
-    branches, all without leaving the app. Clone a repository and manage its remotes right there.
-    Frida uses your own <code>git</code> and SSH keys.
+    The Git tab shows what changed in a side-by-side diff. Stage, commit, push and pull, switch
+    branches, clone a repository or add a remote without leaving the app. Frida runs your own
+    <code>git</code>, so your SSH keys and credential helpers just work.
+  </p>
+  <p>
+    <a href={`${import.meta.env.BASE_URL}how-to/git/`}>Working with git</a>
   </p>
   <div slot="media">
     <Screenshot name="git" alt="Frida's git panel with a side-by-side diff of a changed request file." />
   </div>
 </Showcase>
 
-<Showcase eyebrow="Environments" title="Variables, without the guesswork">
+<Showcase title="Secrets are the one thing git never sees">
   <p>
-    Collection and global environments, folder and request variables, and values set by scripts:
-    six layers, one clear order. The variables inspector shows where each value comes from.
+    Mark a variable as secret and the file keeps only its name. The value goes to the macOS
+    Keychain, Windows Credential Manager or Linux Secret Service, or comes from AWS Secrets
+    Manager, Cognito or API Gateway.
   </p>
   <p>
-    Secrets go to the macOS Keychain, Windows Credential Manager or Linux Secret Service, or come
-    straight from AWS Secrets Manager, Cognito or API Gateway. They are masked in the console,
-    history and curl exports. Personal values (your test user, a local port) stay on your
-    machine too, so the shared environment file never shows up as a diff.
+    Each teammate enters it once. Frida masks it in the console, the history and curl exports.
   </p>
   <div slot="media">
-    <Screenshot name="environments" alt="Frida's environment editor with three variables in the local environment." />
+    <Code code={secretEnv} lang="yaml" title="orders-api/environments/dev.yaml" mark={9} />
   </div>
 </Showcase>
 
-<Showcase eyebrow="Runner and CI" title="From your desk to the pipeline" flip>
-  <p>
-    Run a folder or a whole collection with its scripts and tests. Then run exactly the same thing
-    on CI with <code>frida-run</code>: JUnit or JSON output, exit codes, secrets from environment
-    variables.
-  </p>
-  <div slot="media">
-    <Screenshot name="runner" alt="Frida's collection runner after running two requests, both passed." />
-    <Code code={runOutput} lang="sh" frame="terminal" title="CI" />
+<section class="pair not-content">
+  <h2 class="ts-title">The same run, at your desk and on CI</h2>
+  <div class="pair-views">
+    <figure>
+      <Screenshot name="runner" alt="Frida's collection runner after running two requests, both passed." />
+      <figcaption>In Frida: run a folder or the whole collection, with its scripts and tests.</figcaption>
+    </figure>
+    <figure>
+      <Code code={runOutput} lang="sh" frame="terminal" title="CI" />
+      <figcaption>
+        On CI: <a href={`${import.meta.env.BASE_URL}guides/cli/`}><code>frida-run</code></a> runs
+        the same files, with JUnit or JSON reports and secrets from environment variables.
+      </figcaption>
+    </figure>
   </div>
-</Showcase>
+</section>
 
-<div class="landing-heading not-content">
-  <h2>Everything else you'd expect</h2>
-  <p>And a few things you might not. Keyboard-first, with Cmd/Ctrl+K quick open, light and dark themes.</p>
-</div>
-
-<Features />
-
-<div class="landing-heading not-content">
-  <h2>Evaluating Frida for your team?</h2>
-  <p>What a team lead or security review usually wants to know, in one place.</p>
-</div>
-
-<CardGrid>
-  <LinkCard
-    title="Using Frida in a team"
-    description="Where collections live, sharing environments and secrets, reviews and CI."
-    href={`${import.meta.env.BASE_URL}guides/teams/`}
-  />
-  <LinkCard
-    title="Security & privacy"
-    description="What is stored where, what goes over the network, how secrets and scripts are protected."
-    href={`${import.meta.env.BASE_URL}security/`}
-  />
-  <LinkCard
-    title="Coming from Postman or Bruno"
-    description="What carries over, how the concepts and script APIs map."
-    href={`${import.meta.env.BASE_URL}migrating/`}
-  />
-  <LinkCard
-    title="FAQ"
-    description="License, system requirements, limitations, stability and support."
-    href={`${import.meta.env.BASE_URL}faq/`}
-  />
-</CardGrid>
-
-<div class="landing-heading not-content" id="download">
-  <h2>Download Frida</h2>
-  <p>Free and open source (MIT), for macOS, Windows and Linux.</p>
-</div>
-
-<Downloads />
-
-<div class="closing not-content">
-  <h2>Ready to send your first request?</h2>
-  <p>The quick start walks you through it, with a sample collection and a local echo server.</p>
-  <div class="buttons">
-    <LinkButton href={`${import.meta.env.BASE_URL}quick-start/`} icon="right-arrow">Quick start</LinkButton>
-    <LinkButton href={`${import.meta.env.BASE_URL}guides/user-guide/`} variant="secondary" icon="open-book" iconPlacement="start">
-      Read the user guide
-    </LinkButton>
+<section class="rest not-content">
+  <h2 class="ts-title">Everything else</h2>
+  <Features />
+  <div class="limits">
+    <div>
+    <h3>Not in Frida yet</h3>
+    <p>
+      WebSockets, gRPC and Server-Sent Events; Digest, NTLM, AWS SigV4 and client certificates;
+      Postman import; resolving merge conflicts in the app. The
+      <a href={`${import.meta.env.BASE_URL}faq/`}>FAQ</a> has the full list.
+    </p>
+    </div>
+    <div>
+    <h3>Evaluating Frida for a team?</h3>
+    <ul>
+      <li><a href={`${import.meta.env.BASE_URL}guides/teams/`}>Using Frida in a team</a>: where collections live, sharing environments and secrets, reviews and CI.</li>
+      <li><a href={`${import.meta.env.BASE_URL}security/`}>Security & privacy</a>: what is stored where and what goes over the network.</li>
+      <li><a href={`${import.meta.env.BASE_URL}migrating/`}>Coming from Postman or Bruno</a>: what carries over.</li>
+    </ul>
+    </div>
   </div>
-</div>
+</section>
+
+<section class="get not-content" id="download">
+  <div class="get-head">
+    <div
+      class="westie"
+      aria-hidden="true"
+      style={{ "--westie": `url(${import.meta.env.BASE_URL}westie.svg)` }}
+    ></div>
+    <div>
+      <h2 class="ts-title">Get Frida</h2>
+      <p>
+        Free and open source (MIT). New to it? The <a href={`${import.meta.env.BASE_URL}quick-start/`}>quick start</a> takes
+        you from install to a request your team can pull.
+      </p>
+    </div>
+  </div>
+  <Downloads />
+</section>

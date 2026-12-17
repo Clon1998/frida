@@ -1,0 +1,167 @@
+---
+/**
+ * "Try it" on the landing page: pick an environment, and optionally a value only on this
+ * machine, and see the URL Frida would send and what git sees. Mirrors the real rules
+ * (PLAN.md §5, M24): the local value replaces the file's value, the file stays unchanged.
+ */
+const envs = [
+  { name: "local", baseUrl: "http://localhost:8080" },
+  { name: "dev", baseUrl: "https://orders.dev.example.com" },
+  { name: "prod", baseUrl: "https://orders.example.com" },
+];
+const mine = "http://localhost:9090";
+---
+
+<div class="demo" data-env-demo data-envs={JSON.stringify(envs)} data-mine={mine}>
+  <div class="controls">
+    <div role="group" aria-label="Environment" class="envs">
+      {
+        envs.map((e, i) => (
+          <button type="button" aria-pressed={i === 0 ? "true" : "false"} data-env={e.name}>
+            {e.name}
+          </button>
+        ))
+      }
+    </div>
+    <label class="local">
+      <input type="checkbox" data-local />
+      <span>Use my own <code>baseUrl</code> on this machine: <code>{mine}</code></span>
+    </label>
+  </div>
+
+  <div class="result" aria-live="polite">
+    <p class="request"><span class="method">GET</span> <code>{"{{baseUrl}}"}/orders/42</code></p>
+    <p class="url" data-url>{envs[0]!.baseUrl}/orders/42</p>
+    <p class="source" data-source>
+      <code>baseUrl</code> comes from <code>environments/local.yaml</code>
+    </p>
+  </div>
+
+  <pre class="git" aria-label="git status after this choice"><code><span class="prompt">$</span> git status --short
+<span data-git>nothing to commit, working tree clean</span></code></pre>
+</div>
+
+<script>
+  for (const demo of document.querySelectorAll<HTMLElement>("[data-env-demo]")) {
+    const envs: { name: string; baseUrl: string }[] = JSON.parse(demo.dataset.envs ?? "[]");
+    const mine = demo.dataset.mine ?? "";
+    const buttons = [...demo.querySelectorAll<HTMLButtonElement>("[data-env]")];
+    const local = demo.querySelector<HTMLInputElement>("[data-local]")!;
+    const url = demo.querySelector<HTMLElement>("[data-url]")!;
+    const source = demo.querySelector<HTMLElement>("[data-source]")!;
+    let current = envs[0]!;
+
+    const render = () => {
+      for (const b of buttons) b.setAttribute("aria-pressed", String(b.dataset.env === current.name));
+      const value = local.checked ? mine : current.baseUrl;
+      url.textContent = `${value}/orders/42`;
+      source.innerHTML = local.checked
+        ? `<code>baseUrl</code> is your value on this machine; <code>environments/${current.name}.yaml</code> still says <code>${current.baseUrl}</code>`
+        : `<code>baseUrl</code> comes from <code>environments/${current.name}.yaml</code>`;
+    };
+    for (const b of buttons)
+      b.addEventListener("click", () => {
+        current = envs.find((e) => e.name === b.dataset.env) ?? current;
+        render();
+      });
+    local.addEventListener("change", render);
+    render();
+  }
+</script>
+
+<style>
+  .demo {
+    display: grid;
+    gap: 1.5rem;
+    padding: clamp(1.25rem, 3vw, 2.25rem);
+    border-radius: 1rem;
+    background: var(--sl-color-bg-nav);
+    border: 1px solid var(--sl-color-hairline);
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem 2rem;
+  }
+  .envs {
+    display: inline-flex;
+    flex-wrap: wrap;
+    padding: 0.25rem;
+    border-radius: 0.6rem;
+    background: var(--sl-color-gray-6);
+  }
+  .envs button {
+    min-width: 4rem;
+    padding: 0.45rem 0.9rem;
+    border: 0;
+    border-radius: 0.45rem;
+    background: transparent;
+    color: var(--sl-color-gray-2);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .envs button[aria-pressed="true"] {
+    background: var(--sl-color-bg);
+    color: var(--sl-color-white);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
+  }
+  .envs button:focus-visible,
+  .local input:focus-visible {
+    outline: 2px solid var(--sl-color-accent);
+    outline-offset: 2px;
+  }
+  .local {
+    display: flex;
+    gap: 0.6rem;
+    align-items: baseline;
+    color: var(--sl-color-gray-2);
+    cursor: pointer;
+  }
+  .local input {
+    accent-color: var(--sl-color-accent);
+    inline-size: 1rem;
+    block-size: 1rem;
+    flex: none;
+  }
+  .result p {
+    margin: 0;
+  }
+  /* Long URLs and file names wrap on narrow phones instead of widening the box. */
+  .demo code {
+    overflow-wrap: anywhere;
+  }
+  .request {
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-sm);
+  }
+  .method {
+    font-family: var(--sl-font-mono);
+    font-weight: 700;
+    color: #16a34a;
+  }
+  .url {
+    margin-block: 0.35rem 0.6rem !important;
+    font-family: var(--sl-font-mono);
+    font-size: clamp(1.1rem, 2.6vw, 1.9rem);
+    line-height: 1.25;
+    color: var(--sl-color-white);
+    overflow-wrap: anywhere;
+  }
+  .source {
+    color: var(--sl-color-gray-2);
+  }
+  .git {
+    margin: 0;
+    padding: 0.9rem 1.1rem;
+    border-radius: 0.6rem;
+    background: var(--sl-color-bg);
+    font-size: var(--sl-text-sm);
+    line-height: 1.6;
+    overflow-x: auto;
+  }
+  .prompt {
+    color: var(--sl-color-gray-3);
+  }
+</style>

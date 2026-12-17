@@ -23,8 +23,7 @@ Frida is a focused HTTP client. Not supported (yet):
 - **Protocols**: WebSockets, gRPC, Server-Sent Events. GraphQL works as a plain JSON `POST`, but there is no
   GraphQL-specific UI (schema, autocompletion).
 - **Auth**: Digest, NTLM, AWS Signature V4 and client certificates (mutual TLS).
-- **Import**: Postman collections (see [Coming from Postman](migrating.md#from-postman) for workarounds), OpenAPI
-  from a URL (download the file first).
+- **Import**: Postman collections (see [Coming from Postman](migrating.md#from-postman) for workarounds).
 - **Proxy**: PAC files. Enter such a proxy manually.
 - **Git**: merge conflict resolution in the app. Use your usual git tool.
 - **Collaboration**: no cloud workspace, comments or real-time sharing. Teams share through git.

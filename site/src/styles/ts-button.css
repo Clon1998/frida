@@ -1,0 +1,131 @@
+/* The design skill's "tray" button (a file dropping into a tray), in the app icon's indigo. */
+.ts-button {
+  --ts-fill: #4f46e5;
+  --ts-label: #ffffff;
+  display: inline-block;
+  align-content: center;
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  min-inline-size: 2.75rem;
+  min-block-size: 3.125em;
+  padding: .78em min(1.42em, 24px);
+  appearance: none;
+  border: 0;
+  border-radius: .46em;
+  color: var(--ts-label);
+  background: var(--ts-fill);
+  text-decoration: none;
+  font: inherit;
+  font-size: clamp(1rem, 1.2vw, 1.25rem);
+  font-weight: 590;
+  line-height: 1.28;
+  letter-spacing: normal;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: break-word;
+  cursor: pointer;
+  touch-action: manipulation;
+  --ts-shift: clamp(-.8em, 24px - 1.42em, 0px);
+  padding-left: calc(3.46em + var(--ts-shift));
+}
+@media screen and (forced-colors: none) {
+  .ts-button:is(:any-link,:hover,:focus,:active) {
+    color: var(--ts-label);
+    background: var(--ts-fill);
+    text-decoration: none;
+  }
+}
+.ts-button::before {
+  margin-left: var(--ts-shift);
+  content: "";
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: none;
+  z-index: -1;
+  width: 1.26em;
+  height: .53em;
+  left: 1.19em;
+  top: calc(50% + .13em);
+  border: .112em solid;
+  border-top: 0;
+  border-radius: 0 0 .17em .17em;
+}
+.ts-button::after {
+  margin-left: var(--ts-shift);
+  content: "";
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: none;
+  z-index: -1;
+  width: .8em;
+  height: 1em;
+  left: 1.42em;
+  top: calc(50% - .68em);
+  border-radius: .07em;
+  background: linear-gradient(var(--ts-fill) 0 0) 30% 42% / 59% .07em no-repeat, linear-gradient(var(--ts-fill) 0 0) 22% 64% / 46% .08em no-repeat, currentColor;clip-path: polygon(0 0,68% 0,100% 26%,100% 100%,0 100%);
+}
+.ts-button:focus-visible {
+  outline: 2px solid var(--sl-color-white);
+  outline-offset: 3px;
+}
+.ts-button:is(:disabled, [aria-disabled="true"]) {
+  cursor: not-allowed;
+  opacity: .65;
+  filter: grayscale(1);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ts-button::before, .ts-button::after {
+    transition: transform 230ms cubic-bezier(.23,1,.32,1), clip-path 230ms cubic-bezier(.23,1,.32,1);
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .ts-button:not(:disabled, [aria-disabled="true"]):hover::before {
+    transform: translateY(.073em);
+  }
+  .ts-button:not(:disabled, [aria-disabled="true"]):hover::after {
+    transform: translateY(-.17em) rotate(9deg);
+  }
+}
+.ts-button:not(:disabled, [aria-disabled="true"]):active::before {
+  transition-duration: 90ms;
+  transform: translateY(.1em) scaleX(.95);
+}
+.ts-button:not(:disabled, [aria-disabled="true"]):active::after {
+  transition-duration: 90ms;
+  transform: translateY(.53em);clip-path: polygon(0 0,68% 0,100% 26%,100% 59%,0 59%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ts-button::before, .ts-button::after {
+    transition: none !important;
+  }
+}
+@media print {
+  .ts-button {
+    color: black;
+    background: none;
+    border: 1px solid;
+  }
+  .ts-button::before, .ts-button::after {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  .ts-button {
+    color: ButtonText;
+    border: 1px solid;
+    background: ButtonFace;
+    padding-inline: 1em;
+  }
+  .ts-button::before, .ts-button::after {
+    display: none;
+  }
+  .ts-button:focus-visible {
+    outline-color: Highlight;
+  }
+  .ts-button:is(:disabled, [aria-disabled="true"]) {
+    color: GrayText;
+    opacity: 1;
+  }
+}

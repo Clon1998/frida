@@ -4,17 +4,15 @@
  * Stacks on narrow screens; `flip` puts the media first on wide ones.
  */
 interface Props {
-  eyebrow: string;
   title: string;
   flip?: boolean;
 }
 
-const { eyebrow, title, flip = false } = Astro.props;
+const { title, flip = false } = Astro.props;
 ---
 
 <section class:list={["showcase not-content", { flip }]}>
   <div class="text">
-    <p class="eyebrow">{eyebrow}</p>
     <h2>{title}</h2>
     <slot />
   </div>
@@ -28,9 +26,9 @@ const { eyebrow, title, flip = false } = Astro.props;
     grid-template-columns: minmax(0, 1fr);
     gap: 2rem;
     align-items: center;
-    padding-block: 3rem;
+    padding-block: 4.5rem;
   }
-  @media (min-width: 64rem) {
+  @media (min-width: 70rem) {
     .showcase {
       grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
       gap: 3rem;
@@ -42,20 +40,15 @@ const { eyebrow, title, flip = false } = Astro.props;
       order: 2;
     }
   }
-  .eyebrow {
-    margin: 0 0 0.5rem;
-    font-size: var(--sl-text-sm);
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--sl-color-text-accent);
-  }
   h2 {
     margin: 0 0 1rem;
-    font-size: var(--sl-text-3xl);
-    line-height: 1.15;
+    font-family: var(--frida-display);
+    font-size: clamp(1.9rem, 3.6vw, 2.6rem);
+    font-weight: 560;
+    line-height: 1.05;
     letter-spacing: -0.02em;
     color: var(--sl-color-white);
+    text-wrap: balance;
   }
   .text :global(p) {
     margin: 0 0 1rem;

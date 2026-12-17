@@ -15,8 +15,8 @@ const features: { icon: StarlightIcon; title: string; text: string; link?: strin
   {
     icon: "list-format",
     title: "Environments you can see through",
-    text: "Variables on six layers. The inspector shows every {{variable}} a request uses, its value, where it comes from and what it shadows.",
-    link: "guides/user-guide/",
+    text: "Variables on six layers, plus values only on your machine. The inspector shows every {{variable}} a request uses, its value and where it comes from.",
+    link: "how-to/environments/",
   },
   {
     icon: "padlock",
@@ -45,13 +45,13 @@ const features: { icon: StarlightIcon; title: string; text: string; link?: strin
   {
     icon: "code-branch",
     title: "Git built in",
-    text: "Status, side-by-side diffs, stage, commit, push, pull and branches, with your own git and SSH keys.",
-    link: "guides/user-guide/",
+    text: "Status, side-by-side diffs, stage, commit, push, pull, branches, remotes and cloning, with your own git and SSH keys.",
+    link: "how-to/git/",
   },
   {
     icon: "add-document",
     title: "Import and export",
-    text: "Bring in OpenAPI 3.0/3.1, Bruno collections and curl commands. Copy any request as curl for bash or PowerShell.",
+    text: "Bring in OpenAPI 3.0/3.1 (file or URL), Bruno collections and curl commands. Copy any request as curl for bash or PowerShell.",
     link: "guides/user-guide/",
   },
   {
@@ -76,41 +76,41 @@ const features: { icon: StarlightIcon; title: string; text: string; link?: strin
 </div>
 
 <style>
+  /* A list, not a wall of cards: icon, title and text, with whitespace doing the grouping. */
   .features {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
-    gap: 1rem;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+    gap: 2.25rem 2.5rem;
   }
   .feature {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    padding: 1.25rem;
-    border: 1px solid var(--sl-color-hairline);
-    border-radius: 0.75rem;
-    background: var(--sl-color-bg-nav);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 0.85rem;
+    row-gap: 0.35rem;
     color: inherit;
     text-decoration: none;
-    transition: border-color 0.15s;
-  }
-  .feature:hover {
-    border-color: var(--sl-color-accent);
   }
   .feature :global(.icon) {
-    padding: 0.4rem;
-    border-radius: 0.5rem;
-    background: var(--sl-color-accent-low);
+    grid-row: span 2;
+    margin-top: 0.15rem;
     color: var(--sl-color-text-accent);
-    box-sizing: content-box;
   }
   h3 {
-    margin: 0.25rem 0 0;
+    margin: 0;
     font-size: var(--sl-text-lg);
+    line-height: 1.3;
     color: var(--sl-color-white);
+  }
+  .feature:hover h3,
+  .feature:focus-visible h3 {
+    text-decoration: underline;
+    text-decoration-color: var(--sl-color-accent);
+    text-underline-offset: 0.2em;
   }
   p {
     margin: 0;
     font-size: var(--sl-text-sm);
+    line-height: 1.6;
     color: var(--sl-color-gray-2);
   }
 </style>
