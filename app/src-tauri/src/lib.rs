@@ -141,6 +141,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             env::set_env_overrides,
             env::get_aws_secret_profiles,
             env::set_aws_secret_profile,
+            env::get_aws_secret_sources,
+            env::set_aws_secret_source,
             env::check_aws_source,
             env::get_active_environments,
             env::set_active_environment,

@@ -279,6 +279,7 @@ Stored in the OS app data dir, never in the repo:
 - Cookie jars per collection, in memory with optional persistence.
 - OAuth2 tokens, in memory, optionally persisted in the keychain.
 - `aws-secret-profiles.json`: the AWS profile of single secret values (M26), same keys as `env-overrides.json`.
+- `aws-secret-sources.json`: AWS sources of single secret values that are only on this machine (M26), same keys.
 - `env-overrides.json`: local environment overrides (M24), `{scopeId: {envName: {varName: value}}}` with the same
   scope ids as the keychain (§4.4). Non-secret values only; secrets already live in the keychain.
 - Runtime variables (`bru.setVar`), in memory per collection and cleared on app restart. A "Clear runtime vars" button is available.
@@ -951,6 +952,10 @@ selects its collection, closing shows the neighbour, positions saved).
 - [x] A profile per value, on this machine only (`aws-secret-profiles.json`, §4.6). Order: the value's own profile,
   then the account alias mapping, then the environment's profile. It follows the environment on rename, duplicate,
   move and delete.
+- [x] A source per developer: **Saved** in the dialog is "Shared with the team" (the file) or "Only on this
+  machine" (`aws-secret-sources.json`, §4.6), e.g. each developer's own API key or Cognito client. A local source
+  wins over the file's source and over a keychain value; the file keeps its own (or none) for everyone else.
+  `frida-run` ignores local sources. **Remove my source** goes back to the file's.
 
 **Acceptance:** `frida-secrets` tests (ARN parsing for all three services, region from the ARN, JSON field names),
 `frida-core` tests (per-value profile wins over alias and environment), local state tests (saved, renamed, deleted),
@@ -1384,6 +1389,12 @@ Deviations from and clarifications of this plan, newest last.
   needs no change. The per-value profile is personal (profile names differ per machine), so it is local state; the
   account alias stays for teams that want one shared name. **Test** never sends secret values to the UI, only
   whether reading worked and, for JSON secrets, the field names.
+- **2026-12-17 (M26) An AWS source can be per developer (Patrick's team).** Some values are one per team (a
+  third party's single API key), others one per developer (own API key, own Cognito client). Like M24's local
+  values, the dialog offers "Shared with the team" or "Only on this machine"; the local source lives in
+  `aws-secret-sources.json` and wins over the file's source and over a keychain value. The file can stay at
+  `secret: true` (each developer brings their own) or hold a shared default. Chosen over per-user files in the
+  repo, which would put everyone's key ids into git.
 
 ## 17. Testing strategy
 

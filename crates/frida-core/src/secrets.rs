@@ -89,6 +89,9 @@ pub struct AwsProfiles<'a> {
     /// Variable name → the profile chosen for that one value on this machine (PLAN.md M26).
     /// Wins over the alias and the environment's profile.
     pub variables: &'a BTreeMap<String, String>,
+    /// Variable name → an AWS source only on this machine (PLAN.md M26), e.g. a developer's own
+    /// API key. Wins over the file's source, and over a keychain value.
+    pub sources: &'a BTreeMap<String, SecretSource>,
 }
 
 /// Fills the secret variables of `env` whose value comes from AWS: Secrets Manager, a Cognito
@@ -107,9 +110,17 @@ pub async fn fill_aws_secrets(
 ) -> Result<()> {
     let env_name = env.name.clone();
     for var in env.variables.iter_mut().filter(|v| v.secret && v.enabled) {
-        let Some(source) = &var.source else {
+        // This machine's own source first, then the shared one from the file. `.cloned()`:
+        // `var` is changed below, so the source can't stay borrowed from it.
+        let Some(source) = profiles
+            .sources
+            .get(&var.name)
+            .or(var.source.as_ref())
+            .cloned()
+        else {
             continue;
         };
+        let source = &source;
         // Which profile reads it: this value's own, else its account alias's, else the
         // environment's. A missing one is an error (the UI then asks), except when only the
         // cache is consulted.

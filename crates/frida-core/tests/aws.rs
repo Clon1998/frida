@@ -94,6 +94,7 @@ fn aws() -> (Arc<Fake>, AwsSecrets) {
         seen: Mutex::new(Vec::new()),
         values: HashMap::from([
             ("prod/db", Ok(r#"{"password":"pw-1"}"#.to_string())),
+            ("mine/db", Ok("my-pw".to_string())),
             ("app-client", Ok("cl1ent-s3cret".to_string())),
             ("key-id", Ok("ap1-key".to_string())),
         ]),
@@ -104,10 +105,12 @@ fn aws() -> (Arc<Fake>, AwsSecrets) {
 /// The environment's profile, no account aliases.
 fn profile(name: Option<&'static str>) -> AwsProfiles<'static> {
     static NO_ACCOUNTS: BTreeMap<String, String> = BTreeMap::new();
+    static NO_SOURCES: BTreeMap<String, SecretSource> = BTreeMap::new();
     AwsProfiles {
         environment: name,
         accounts: &NO_ACCOUNTS,
         variables: &NO_ACCOUNTS,
+        sources: &NO_SOURCES,
     }
 }
 
@@ -258,6 +261,7 @@ async fn secrets_with_an_account_alias_use_that_accounts_profile() {
             environment: Some("dev"),
             accounts: &accounts,
             variables: &BTreeMap::new(),
+            sources: &BTreeMap::new(),
         },
         &aws,
         AwsFetch::Fetch,
@@ -291,6 +295,7 @@ async fn secrets_with_an_account_alias_use_that_accounts_profile() {
             environment: None,
             accounts: &accounts,
             variables: &BTreeMap::new(),
+            sources: &BTreeMap::new(),
         },
         &aws,
         AwsFetch::Fetch,
@@ -346,6 +351,7 @@ async fn a_values_own_profile_wins_and_arns_give_the_region() {
             environment: Some("dev"),
             accounts: &accounts,
             variables: &own,
+            sources: &BTreeMap::new(),
         },
         &aws,
         AwsFetch::Fetch,
@@ -395,4 +401,55 @@ async fn checking_a_source_reports_the_region_and_json_fields_only() {
     )
     .await;
     assert!(matches!(missing, Err(AwsError::MissingKey { .. })));
+}
+
+#[tokio::test]
+async fn a_source_only_on_this_machine_wins_over_the_files_and_the_keychain() {
+    let (fake, aws) = aws();
+    let mut e = env();
+    // The file reads `prod/db`; this developer reads their own secret instead. The keychain
+    // secret gets an AWS source on this machine too.
+    let mine = BTreeMap::from([
+        (
+            "dbPassword".to_string(),
+            SecretSource::AwsSecretsManager {
+                secret_id: "mine/db".into(),
+                json_key: None,
+                region: None,
+                account: None,
+            },
+        ),
+        (
+            "keychainToken".to_string(),
+            SecretSource::ApiGatewayKey {
+                api_key_id: "key-id".into(),
+                region: None,
+                account: None,
+            },
+        ),
+    ]);
+    fill_aws_secrets(
+        &mut e,
+        false,
+        AwsProfiles {
+            environment: Some("dev"),
+            accounts: &BTreeMap::new(),
+            variables: &BTreeMap::new(),
+            sources: &mine,
+        },
+        &aws,
+        AwsFetch::Fetch,
+    )
+    .await
+    .unwrap();
+    assert_eq!(e.variables[0].value.as_deref(), Some("my-pw"));
+    assert_eq!(e.variables[1].value.as_deref(), Some("ap1-key"));
+    let ids: Vec<String> = fake
+        .seen
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(_, _, id)| id.clone())
+        .collect();
+    assert!(!ids.contains(&"prod/db".to_string()), "{ids:?}");
 }

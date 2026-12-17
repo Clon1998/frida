@@ -238,8 +238,8 @@ test("OAuth2 with the Cognito preset and a fetched token", async ({ app }) => {
 });
 
 test("secrets from AWS", async ({ app }) => {
-  // Wider than the other shots, so the summaries aren't cut off.
-  await app.setViewportSize({ width: 1600, height: 760 });
+  // Wider and taller than the other shots: the summaries and the whole dialog fit.
+  await app.setViewportSize({ width: 1600, height: 1000 });
   await openWorkspace(app);
   await app.getByTitle("Environments", { exact: true }).click();
   await app.getByRole("menuitem", { name: /Configure collection environments/ }).click();

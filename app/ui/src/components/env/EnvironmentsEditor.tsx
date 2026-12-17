@@ -416,11 +416,38 @@ function EnvForm({ dir, scope, entry, onRenamed, onDuplicate }: EnvFormProps) {
   const [revealed, setRevealed] = useState<Record<string, string>>({});
   /** The AWS profile chosen for single values on this machine (PLAN.md M26), by name. */
   const [ownProfiles, setOwnProfiles] = useState<Record<string, string>>({});
-  /** The row whose AWS source dialog is open (its index in `draft.variables`). */
-  const [editingSource, setEditingSource] = useState<number | null>(null);
+  /** AWS sources only on this machine (PLAN.md M26), by name: they win over the file's. */
+  const [localSources, setLocalSources] = useState<Record<string, AwsSource>>({});
+  /**
+   * The open AWS source dialog: the row (its index in `draft.variables`), the source shown and
+   * whether it is (to be) only on this machine. Choosing an AWS kind opens it without changing
+   * the row; Done decides where the source goes.
+   */
+  const [sourceDialog, setSourceDialog] = useState<{
+    index: number;
+    source: AwsSource;
+    local: boolean;
+  } | null>(null);
   useEffect(() => {
     void unwrap(commands.getAwsSecretProfiles(scope, original.name)).then(setOwnProfiles, () => {});
+    void unwrap(commands.getAwsSecretSources(scope, original.name)).then(
+      (sources) => setLocalSources(sources as Record<string, AwsSource>),
+      () => {},
+    );
   }, [scope, original.name]);
+  const saveLocalSource = async (variable: string, source: AwsSource | null) => {
+    try {
+      await unwrap(commands.setAwsSecretSource(scope, original.name, variable, source));
+      setLocalSources((p) => {
+        const rest = Object.fromEntries(Object.entries(p).filter(([name]) => name !== variable));
+        return source ? { ...rest, [variable]: source } : rest;
+      });
+      // The resolved values (inspector, sends) change with the source.
+      useEnvs.setState((st) => ({ version: st.version + 1 }));
+    } catch (e) {
+      showError(e);
+    }
+  };
   const saveOwnProfile = async (variable: string, profile: string | null) => {
     try {
       await unwrap(commands.setAwsSecretProfile(scope, original.name, variable, profile));
@@ -712,6 +739,9 @@ function EnvForm({ dir, scope, entry, onRenamed, onDuplicate }: EnvFormProps) {
         {rows.map(({ v, index }, rowIndex) => {
           const isNew = index === draft.variables.length;
           const wasSet = entry.setSecrets.includes(v.name);
+          /** This machine's own AWS source (PLAN.md M26), else the file's. */
+          const localSource = localSources[v.name];
+          const awsSource = localSource ?? v.source ?? null;
           const shown = revealed[v.name];
           return (
             <GridRow
@@ -761,17 +791,38 @@ function EnvForm({ dir, scope, entry, onRenamed, onDuplicate }: EnvFormProps) {
                   }}
                 />
               </GridCell>
-              {secrets && (
+              {secrets && localSource && (
+                <GridCell>
+                  {/* Only on this machine: changed through the dialog (Edit…), not here. */}
+                  <div className="flex h-8 items-center gap-2 px-3 text-sm">
+                    <span className="truncate">AWS · {AWS_KIND_LABEL[localSource.type]}</span>
+                    <Badge
+                      variant="outline"
+                      className="shrink-0"
+                      title="This source is only on this machine; the file keeps its own"
+                    >
+                      local
+                    </Badge>
+                  </div>
+                </GridCell>
+              )}
+              {secrets && !localSource && (
                 <GridCell>
                   <Select
                     value={(v.source?.type ?? "keychain") satisfies SourceKind}
                     disabled={isNew}
                     onValueChange={(kind: SourceKind) => {
-                      updateVar(index, {
-                        source: kind === "keychain" ? null : newSource(kind, v.source ?? null),
+                      if (kind === "keychain") {
+                        updateVar(index, { source: null });
+                        return;
+                      }
+                      // An AWS source needs its ids: the dialog asks, and its Done decides
+                      // whether the source goes into the file or stays on this machine.
+                      setSourceDialog({
+                        index,
+                        source: newSource(kind, v.source ?? null),
+                        local: false,
                       });
-                      // A new AWS source needs its ids: ask for them right away.
-                      if (kind !== "keychain") setEditingSource(index);
                     }}
                   >
                     <SelectTrigger
@@ -795,13 +846,13 @@ function EnvForm({ dir, scope, entry, onRenamed, onDuplicate }: EnvFormProps) {
                 </GridCell>
               )}
               <GridCell>
-                {v.secret && v.source ? (
+                {v.secret && awsSource ? (
                   <div className="flex min-w-0 items-center gap-2 pr-1 pl-3">
                     <span
                       className="min-w-0 flex-1 truncate font-mono text-xs"
-                      title={sourceId(v.source)}
+                      title={sourceId(awsSource)}
                     >
-                      {sourceSummary(v.source)}
+                      {sourceSummary(awsSource)}
                     </span>
                     {ownProfiles[v.name] && (
                       <Badge
@@ -812,13 +863,13 @@ function EnvForm({ dir, scope, entry, onRenamed, onDuplicate }: EnvFormProps) {
                         {ownProfiles[v.name]}
                       </Badge>
                     )}
-                    {v.source.account && (
+                    {awsSource.account && (
                       <Badge
                         variant="secondary"
                         className="shrink-0"
-                        title="Account alias (shared through the file)"
+                        title="Account alias: each person maps it to one of their profiles"
                       >
-                        {v.source.account}
+                        {awsSource.account}
                       </Badge>
                     )}
                     <Button
@@ -826,7 +877,13 @@ function EnvForm({ dir, scope, entry, onRenamed, onDuplicate }: EnvFormProps) {
                       size="sm"
                       className="h-7 shrink-0"
                       aria-label={`Edit the AWS source of ${v.name}`}
-                      onClick={() => setEditingSource(index)}
+                      onClick={() =>
+                        setSourceDialog({
+                          index,
+                          source: awsSource,
+                          local: localSource !== undefined,
+                        })
+                      }
                     >
                       Edit…
                     </Button>
@@ -937,21 +994,35 @@ function EnvForm({ dir, scope, entry, onRenamed, onDuplicate }: EnvFormProps) {
       </GridTable>
 
       {(() => {
-        const v = editingSource !== null ? draft.variables[editingSource] : undefined;
+        const v = sourceDialog ? draft.variables[sourceDialog.index] : undefined;
+        const name = v?.name ?? "";
         return (
           <AwsSourceDialog
-            open={v?.source != null}
-            onOpenChange={(o) => !o && setEditingSource(null)}
+            open={sourceDialog !== null && v !== undefined}
+            onOpenChange={(o) => !o && setSourceDialog(null)}
             scope={scope}
             environment={original.name}
-            variable={v?.name ?? ""}
-            source={v?.source ?? newSource("aws-secrets-manager", null)}
-            profile={v ? (ownProfiles[v.name] ?? null) : null}
-            onDone={(source, profile) => {
-              if (editingSource === null || !v) return;
-              updateVar(editingSource, { source });
-              if (profile !== (ownProfiles[v.name] ?? null)) void saveOwnProfile(v.name, profile);
+            variable={name}
+            source={sourceDialog?.source ?? newSource("aws-secrets-manager", null)}
+            local={sourceDialog?.local ?? false}
+            fileSource={v?.source ?? null}
+            profile={ownProfiles[name] ?? null}
+            onDone={(source, profile, local) => {
+              if (!sourceDialog || !v) return;
+              if (local) {
+                // The file stays as it is; this machine reads `source` instead.
+                void saveLocalSource(name, source);
+              } else {
+                updateVar(sourceDialog.index, { source });
+                if (localSources[name]) void saveLocalSource(name, null);
+              }
+              if (profile !== (ownProfiles[name] ?? null)) void saveOwnProfile(name, profile);
             }}
+            onRemoveLocal={
+              localSources[name] && sourceDialog?.local
+                ? () => void saveLocalSource(name, null)
+                : undefined
+            }
           />
         );
       })()}

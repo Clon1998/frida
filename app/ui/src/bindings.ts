@@ -252,6 +252,21 @@ export const commands = {
 	 *  profile names differ from machine to machine.
 	 */
 	setAwsSecretProfile: (scope: EnvScope, environment: string, variable: string, profile: string | null) => typedError<null, ApiError>(__TAURI_INVOKE("set_aws_secret_profile", { scope, environment, variable, profile })),
+	/**  The AWS sources only on this machine (PLAN.md M26) of an environment, by variable name. */
+	getAwsSecretSources: (scope: EnvScope, environment: string) => typedError<{ [key in string]: SecretSource_Serialize }, ApiError>(__TAURI_INVOKE("get_aws_secret_sources", { scope, environment })),
+	/**
+	 *  Sets (or with `None` removes) the AWS source of one secret value on this machine only, e.g.
+	 *  a developer's own API key. The environment file is not touched.
+	 */
+	setAwsSecretSource: (scope: EnvScope, environment: string, variable: string, source: 
+/**  A Secrets Manager secret, or one key of a JSON secret. */
+({ type: "aws-secrets-manager"; secretId: string; jsonKey?: string | null; region?: string | null; account?: string | null }) & { apiKeyId?: never; clientId?: never; userPoolId?: never } | 
+/**  The client secret of a Cognito app client (for OAuth2 client credentials). */
+({ type: "cognito-client-secret"; 
+/**  e.g. `eu-central-1_AbCdEf`; its prefix is the default region. */
+userPoolId: string; clientId: string; region?: string | null; account?: string | null }) & { apiKeyId?: never; jsonKey?: never; secretId?: never } | 
+/**  The value of an API Gateway API key (for `x-api-key`). */
+({ type: "api-gateway-key"; apiKeyId: string; region?: string | null; account?: string | null }) & { clientId?: never; jsonKey?: never; secretId?: never; userPoolId?: never } | null) => typedError<null, ApiError>(__TAURI_INVOKE("set_aws_secret_source", { scope, environment, variable, source })),
 	/**
 	 *  "Test" in the AWS source dialog: reads `source` once, with `profile` or else the profile the
 	 *  value would use when sending (its alias's, else the environment's). Returns the region and,

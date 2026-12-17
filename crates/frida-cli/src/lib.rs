@@ -362,6 +362,7 @@ async fn fill_secrets(
                 environment: Some(&profile),
                 accounts: &accounts,
                 variables: &no_own_profiles,
+                sources: &std::collections::BTreeMap::new(),
             };
             fill_aws_secrets(env, global, profiles, aws, AwsFetch::Fetch)
                 .await

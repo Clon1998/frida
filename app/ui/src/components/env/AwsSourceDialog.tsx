@@ -20,7 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toApiError, unwrap } from "@/lib/api";
-import { type AwsSource, KINDS, newSource } from "@/lib/awsSource";
+import { type AwsSource, KINDS, newSource, sourceSummary } from "@/lib/awsSource";
 import { useWorkspace } from "@/stores/workspace";
 import { cn } from "cn";
 import { useAwsProfiles } from "./useAwsProfiles";
@@ -40,8 +40,11 @@ export function AwsSourceDialog({
   environment,
   variable,
   source,
+  local,
+  fileSource,
   profile,
   onDone,
+  onRemoveLocal,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -50,9 +53,15 @@ export function AwsSourceDialog({
   environment: string;
   variable: string;
   source: AwsSource;
+  /** The source is (or will be) only on this machine, not in the file. */
+  local: boolean;
+  /** What the file says, for the explanation of "only on this machine". */
+  fileSource: AwsSource | null;
   /** This value's own profile on this machine, if any. */
   profile: string | null;
-  onDone: (source: AwsSource, profile: string | null) => void;
+  onDone: (source: AwsSource, profile: string | null, local: boolean) => void;
+  /** Shown when editing a source that is only on this machine: go back to the file's. */
+  onRemoveLocal?: () => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -65,12 +74,21 @@ export function AwsSourceDialog({
             environment={environment}
             variable={variable}
             initial={source}
+            initialLocal={local}
+            fileSource={fileSource}
             initialProfile={profile}
             onCancel={() => onOpenChange(false)}
-            onDone={(s, p) => {
-              onDone(s, p);
+            onDone={(s, p, l) => {
+              onDone(s, p, l);
               onOpenChange(false);
             }}
+            onRemoveLocal={
+              onRemoveLocal &&
+              (() => {
+                onRemoveLocal();
+                onOpenChange(false);
+              })
+            }
           />
         )}
       </DialogContent>
@@ -83,19 +101,26 @@ function SourceForm({
   environment,
   variable,
   initial,
+  initialLocal,
+  fileSource,
   initialProfile,
   onCancel,
   onDone,
+  onRemoveLocal,
 }: {
   scope: EnvScope;
   environment: string;
   variable: string;
   initial: AwsSource;
+  initialLocal: boolean;
+  fileSource: AwsSource | null;
   initialProfile: string | null;
   onCancel: () => void;
-  onDone: (source: AwsSource, profile: string | null) => void;
+  onDone: (source: AwsSource, profile: string | null, local: boolean) => void;
+  onRemoveLocal?: () => void;
 }) {
   const [source, setSource] = useState<AwsSource>(initial);
+  const [local, setLocal] = useState(initialLocal);
   const [ownProfile, setOwnProfile] = useState<string | null>(initialProfile);
   // A JSON field was asked for: also true while the field name is still empty.
   const [pickField, setPickField] = useState(
@@ -164,7 +189,7 @@ function SourceForm({
       className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
-        if (complete) onDone(result(), ownProfile);
+        if (complete) onDone(result(), ownProfile, local);
       }}
     >
       <DialogHeader>
@@ -176,6 +201,27 @@ function SourceForm({
           profile; the value is never written to disk.
         </DialogDescription>
       </DialogHeader>
+
+      {/* Where the source itself is saved: for everyone, or only for me (PLAN.md M26). */}
+      <fieldset className="flex flex-col gap-1.5 text-sm">
+        <legend className="mb-1.5 text-sm font-medium">Saved</legend>
+        <label className="flex items-center gap-2">
+          <input type="radio" name="saved" checked={!local} onChange={() => setLocal(false)} />
+          Shared with the team, in the environment file
+        </label>
+        <label className="flex items-center gap-2">
+          <input type="radio" name="saved" checked={local} onChange={() => setLocal(true)} />
+          Only on this machine, e.g. your own API key or app client
+        </label>
+        {local && (
+          <p className="ml-6 text-xs text-muted-foreground">
+            {fileSource
+              ? `Teammates keep the file's source (${sourceSummary(fileSource)}). `
+              : "Teammates enter their own value, or set up their own source. "}
+            frida-run on CI ignores sources that are only on your machine.
+          </p>
+        )}
+      </fieldset>
 
       {/* The kind, as a row of choices: all three visible, the difference explained below. */}
       <div role="radiogroup" aria-label="Kind" className="grid gap-2 sm:grid-cols-3">
@@ -368,15 +414,31 @@ function SourceForm({
 
       {/* Stays in view while the form scrolls in a short window. */}
       <DialogFooter className="sticky -bottom-6 -mx-6 -mb-6 border-t bg-background px-6 py-3 sm:justify-between">
-        <Button
-          type="button"
-          variant="outline"
-          disabled={!canTest || check.state === "running"}
-          onClick={() => void test()}
-        >
-          {check.state === "running" && <Loader2 className="animate-spin" />}
-          Test
-        </Button>
+        <div className="flex gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!canTest || check.state === "running"}
+            onClick={() => void test()}
+          >
+            {check.state === "running" && <Loader2 className="animate-spin" />}
+            Test
+          </Button>
+          {onRemoveLocal && (
+            <Button
+              type="button"
+              variant="ghost"
+              title={
+                fileSource
+                  ? "Use the file's source again"
+                  : "Go back to entering the value (keychain)"
+              }
+              onClick={onRemoveLocal}
+            >
+              Remove my source
+            </Button>
+          )}
+        </div>
         <div className="flex gap-2">
           <Button type="button" variant="ghost" onClick={onCancel}>
             Cancel

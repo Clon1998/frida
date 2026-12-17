@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::error::{CoreError, Result};
-use crate::model::{Collection, Folder, Request};
+use crate::model::{Collection, Folder, Request, SecretSource};
 
 /// How many recently opened workspaces are remembered.
 pub const MAX_RECENT_WORKSPACES: usize = 10;
@@ -287,26 +287,38 @@ pub type EnvOverrides = BTreeMap<String, String>;
 /// The AWS profile per secret variable of one environment, on this machine (PLAN.md M26).
 pub type AwsSecretProfiles = BTreeMap<String, String>;
 
-/// The files that keep something per environment, all shaped alike: scope id (collection id or
-/// workspace hash, as for the keychain) → environment name → variable name → value.
-type EnvMapsFile = BTreeMap<String, BTreeMap<String, BTreeMap<String, String>>>;
+/// The AWS source per secret variable of one environment, on this machine only (PLAN.md M26).
+pub type AwsSecretSources = BTreeMap<String, SecretSource>;
 
-/// Which per-environment file. Both follow an environment when it is renamed, copied or deleted.
+/// The files that keep something per environment, all shaped alike: scope id (collection id or
+/// workspace hash, as for the keychain) → environment name → variable name → entry. The entry is
+/// a text (a value, a profile name) or a secret source.
+type EnvMapsFile<T> = BTreeMap<String, BTreeMap<String, BTreeMap<String, T>>>;
+
+/// What an [`EnvMapsFile`] can hold. A trait with no methods of its own that just bundles the
+/// abilities the helpers need (like a Java interface that extends several others); the blanket
+/// `impl` below gives it to every type that has them, here `String` and `SecretSource`.
+trait EnvEntry: Serialize + DeserializeOwned + Clone + PartialEq {}
+impl<T: Serialize + DeserializeOwned + Clone + PartialEq> EnvEntry for T {}
+
+/// Which per-environment file. All of them follow an environment when it is renamed, copied or
+/// deleted.
 #[derive(Debug, Clone, Copy)]
 enum EnvFile {
     /// Values only on this machine (M24).
     Overrides,
     /// The AWS profile of single secret values (M26).
     AwsSecretProfiles,
+    /// The AWS source of single secret values, when it is only on this machine (M26).
+    AwsSecretSources,
 }
 
 impl EnvFile {
-    const ALL: [EnvFile; 2] = [EnvFile::Overrides, EnvFile::AwsSecretProfiles];
-
     fn name(self) -> &'static str {
         match self {
             EnvFile::Overrides => "env-overrides.json",
             EnvFile::AwsSecretProfiles => "aws-secret-profiles.json",
+            EnvFile::AwsSecretSources => "aws-secret-sources.json",
         }
     }
 }
@@ -416,54 +428,96 @@ impl LocalStore {
         self.save_env_map(EnvFile::AwsSecretProfiles, scope_id, env, profiles)
     }
 
-    /// Moves an environment's local values and AWS profiles along when it is renamed.
+    /// The AWS source of single secret values on this machine only (PLAN.md M26), by variable
+    /// name: each developer's own API key or Cognito client. It wins over the file's source.
+    pub fn load_aws_secret_sources(&self, scope_id: &str, env: &str) -> AwsSecretSources {
+        self.load_env_map(EnvFile::AwsSecretSources, scope_id, env)
+    }
+
+    pub fn save_aws_secret_sources(
+        &self,
+        scope_id: &str,
+        env: &str,
+        sources: &AwsSecretSources,
+    ) -> Result<()> {
+        self.save_env_map(EnvFile::AwsSecretSources, scope_id, env, sources)
+    }
+
+    /// Moves an environment's local values, AWS profiles and AWS sources along when it is
+    /// renamed.
     pub fn rename_env_local(&self, scope_id: &str, old: &str, new: &str) -> Result<()> {
-        for file in EnvFile::ALL {
-            self.update_env_file(file, scope_id, |envs| {
-                if let Some(entries) = envs.remove(old) {
-                    envs.insert(new.to_string(), entries);
-                }
-            })?;
-        }
-        Ok(())
+        self.rename_in::<String>(EnvFile::Overrides, scope_id, old, new)?;
+        self.rename_in::<String>(EnvFile::AwsSecretProfiles, scope_id, old, new)?;
+        self.rename_in::<SecretSource>(EnvFile::AwsSecretSources, scope_id, old, new)
     }
 
-    /// Gives the copy of a duplicated (or transferred) environment the same local values and
-    /// AWS profiles.
+    /// Gives the copy of a duplicated (or transferred) environment the same local state.
     pub fn copy_env_local(&self, from: (&str, &str), to: (&str, &str)) -> Result<()> {
-        for file in EnvFile::ALL {
-            let entries = self.load_env_map(file, from.0, from.1);
-            if !entries.is_empty() {
-                self.save_env_map(file, to.0, to.1, &entries)?;
-            }
-        }
-        Ok(())
+        self.copy_in::<String>(EnvFile::Overrides, from, to)?;
+        self.copy_in::<String>(EnvFile::AwsSecretProfiles, from, to)?;
+        self.copy_in::<SecretSource>(EnvFile::AwsSecretSources, from, to)
     }
 
-    /// Forgets an environment's local values and AWS profiles (it was deleted or moved away).
+    /// Forgets an environment's local state (it was deleted or moved away).
     pub fn delete_env_local(&self, scope_id: &str, env: &str) -> Result<()> {
-        for file in EnvFile::ALL {
-            self.save_env_map(file, scope_id, env, &BTreeMap::new())?;
-        }
-        Ok(())
+        self.save_env_map::<String>(EnvFile::Overrides, scope_id, env, &BTreeMap::new())?;
+        self.save_env_map::<String>(EnvFile::AwsSecretProfiles, scope_id, env, &BTreeMap::new())?;
+        self.save_env_map::<SecretSource>(
+            EnvFile::AwsSecretSources,
+            scope_id,
+            env,
+            &BTreeMap::new(),
+        )
     }
 
-    fn load_env_map(&self, file: EnvFile, scope_id: &str, env: &str) -> BTreeMap<String, String> {
-        let mut content: EnvMapsFile = load_or_default(&self.dir.join(file.name()));
+    fn rename_in<T: EnvEntry>(
+        &self,
+        file: EnvFile,
+        scope_id: &str,
+        old: &str,
+        new: &str,
+    ) -> Result<()> {
+        self.update_env_file::<T>(file, scope_id, |envs| {
+            if let Some(entries) = envs.remove(old) {
+                envs.insert(new.to_string(), entries);
+            }
+        })
+    }
+
+    fn copy_in<T: EnvEntry>(
+        &self,
+        file: EnvFile,
+        from: (&str, &str),
+        to: (&str, &str),
+    ) -> Result<()> {
+        let entries = self.load_env_map::<T>(file, from.0, from.1);
+        if entries.is_empty() {
+            return Ok(());
+        }
+        self.save_env_map(file, to.0, to.1, &entries)
+    }
+
+    fn load_env_map<T: EnvEntry>(
+        &self,
+        file: EnvFile,
+        scope_id: &str,
+        env: &str,
+    ) -> BTreeMap<String, T> {
+        let mut content: EnvMapsFile<T> = load_or_default(&self.dir.join(file.name()));
         content
             .get_mut(scope_id)
             .and_then(|envs| envs.remove(env))
             .unwrap_or_default()
     }
 
-    fn save_env_map(
+    fn save_env_map<T: EnvEntry>(
         &self,
         file: EnvFile,
         scope_id: &str,
         env: &str,
-        entries: &BTreeMap<String, String>,
+        entries: &BTreeMap<String, T>,
     ) -> Result<()> {
-        self.update_env_file(file, scope_id, |envs| {
+        self.update_env_file::<T>(file, scope_id, |envs| {
             if entries.is_empty() {
                 envs.remove(env);
             } else {
@@ -475,14 +529,14 @@ impl LocalStore {
     /// Read, change and write one of the per-environment files, skipping the write when nothing
     /// changed. `change` gets the environments of one scope; `FnOnce` means it is called at most
     /// once.
-    fn update_env_file(
+    fn update_env_file<T: EnvEntry>(
         &self,
         file: EnvFile,
         scope_id: &str,
-        change: impl FnOnce(&mut BTreeMap<String, BTreeMap<String, String>>),
+        change: impl FnOnce(&mut BTreeMap<String, BTreeMap<String, T>>),
     ) -> Result<()> {
         let path = self.dir.join(file.name());
-        let mut content: EnvMapsFile = load_or_default(&path);
+        let mut content: EnvMapsFile<T> = load_or_default(&path);
         let before = content.clone();
         let envs = content.entry(scope_id.to_string()).or_default();
         change(envs);
@@ -565,8 +619,21 @@ mod tests {
             .unwrap();
         assert_eq!(store.load_aws_secret_profiles("col", "dev"), profiles);
 
+        let sources = AwsSecretSources::from([(
+            "apiKey".to_string(),
+            SecretSource::ApiGatewayKey {
+                api_key_id: "my-own-key".into(),
+                region: None,
+                account: None,
+            },
+        )]);
+        store
+            .save_aws_secret_sources("col", "dev", &sources)
+            .unwrap();
+
         store.rename_env_local("col", "dev", "local").unwrap();
         assert_eq!(store.load_aws_secret_profiles("col", "local"), profiles);
+        assert_eq!(store.load_aws_secret_sources("col", "local"), sources);
         assert!(store.load_env_overrides("col", "dev").is_empty());
         assert_eq!(store.load_env_overrides("col", "local"), overrides);
 
@@ -582,7 +649,11 @@ mod tests {
         store.delete_env_local("col", "local").unwrap();
         store.delete_env_local("ws-1", "local copy").unwrap();
         // Nothing left: empty scopes are dropped from the files.
-        for file in ["env-overrides.json", "aws-secret-profiles.json"] {
+        for file in [
+            "env-overrides.json",
+            "aws-secret-profiles.json",
+            "aws-secret-sources.json",
+        ] {
             let text = std::fs::read_to_string(dir.path().join(file)).unwrap();
             assert_eq!(text.trim(), "{}", "{file}");
         }

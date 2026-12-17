@@ -7,7 +7,7 @@ use std::path::Path;
 
 use frida_core::CoreError;
 use frida_core::http::{self, CookieView};
-use frida_core::local_state::{AwsSecretProfiles, CollectionState, EnvOverrides};
+use frida_core::local_state::{AwsSecretProfiles, AwsSecretSources, CollectionState, EnvOverrides};
 use frida_core::model::Environment;
 use frida_core::model::SecretSource;
 use frida_core::secrets;
@@ -632,6 +632,43 @@ pub fn set_aws_secret_profile(
     Ok(state
         .local
         .save_aws_secret_profiles(&scope_id, &environment, &profiles)?)
+}
+
+/// The AWS sources only on this machine (PLAN.md M26) of an environment, by variable name.
+#[tauri::command]
+#[specta::specta]
+pub fn get_aws_secret_sources(
+    state: State<'_, AppState>,
+    scope: EnvScope,
+    environment: String,
+) -> ApiResult<AwsSecretSources> {
+    let (_, scope_id) = state.env_location(&scope)?;
+    Ok(state.local.load_aws_secret_sources(&scope_id, &environment))
+}
+
+/// Sets (or with `None` removes) the AWS source of one secret value on this machine only, e.g.
+/// a developer's own API key. The environment file is not touched.
+#[tauri::command]
+#[specta::specta]
+pub fn set_aws_secret_source(
+    state: State<'_, AppState>,
+    scope: EnvScope,
+    environment: String,
+    variable: String,
+    source: Option<SecretSource>,
+) -> ApiResult<()> {
+    let (_, scope_id) = state.env_location(&scope)?;
+    let mut sources = state.local.load_aws_secret_sources(&scope_id, &environment);
+    match source {
+        Some(s) => sources.insert(variable, s),
+        None => sources.remove(&variable),
+    };
+    state
+        .local
+        .save_aws_secret_sources(&scope_id, &environment, &sources)?;
+    // Values read from the previous source may be cached.
+    state.aws.clear(None);
+    Ok(())
 }
 
 /// "Test" in the AWS source dialog: reads `source` once, with `profile` or else the profile the

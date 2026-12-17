@@ -321,3 +321,62 @@ test("AWS source dialog: an ARN, one field of a JSON secret, and a profile for o
   await dialog.getByRole("button", { name: "Test" }).click();
   await expect(dialog.getByText(/not allowed to read/)).toBeVisible();
 });
+
+test("an AWS source only on this machine: the file keeps its own (M26)", async ({ app }) => {
+  await openWorkspace(app);
+  await app.getByTitle("Environments", { exact: true }).click();
+  await app.getByRole("menuitem", { name: /Configure collection environments/ }).click();
+  await app.getByRole("tab", { name: /^Secrets/ }).click();
+  const dialog = app.getByRole("dialog");
+  const save = app.getByRole("main").getByRole("button", { name: "Save", exact: true });
+
+  // A keychain secret in the file; this developer reads their own API key from AWS.
+  await app.getByPlaceholder("Add secret").click();
+  await app.keyboard.type("apiKey");
+  await save.click();
+  const row = app.locator("tr", { has: app.locator('input[value="apiKey"]') });
+  await row.getByLabel("Secret source").click();
+  await app.getByRole("option", { name: "AWS · API Gateway key" }).click();
+  await dialog.getByRole("radio", { name: /Only on this machine/ }).check();
+  await expect(dialog.getByText(/Teammates enter their own value/)).toBeVisible();
+  await dialog.getByLabel("API key id or ARN").fill("my-own-key");
+  await dialog.getByRole("button", { name: "Done" }).click();
+
+  await expect(row).toContainText("AWS · API Gateway key");
+  await expect(row.getByText("local", { exact: true })).toBeVisible();
+  await expect(row).toContainText("my-own-key");
+  // Nothing to save: the file is unchanged, the source is local state.
+  await expect(save).toBeDisabled();
+  let state = await backend(app);
+  expect(
+    state.environments[0].variables.find((v: { name: string }) => v.name === "apiKey"),
+  ).not.toHaveProperty("source.type");
+  expect(state.awsSecretSources["echo:local"]).toEqual({
+    apiKey: { type: "api-gateway-key", apiKeyId: "my-own-key", region: null, account: null },
+  });
+
+  // Removing it brings back the keychain value field.
+  await row.getByRole("button", { name: "Edit the AWS source of apiKey" }).click();
+  await dialog.getByRole("button", { name: "Remove my source" }).click();
+  await expect(row.getByPlaceholder("unset")).toBeVisible();
+  state = await backend(app);
+  expect(state.awsSecretSources["echo:local"]).toEqual({});
+
+  // A shared source in the file, and a different one only for this developer.
+  await row.getByLabel("Secret source").click();
+  await app.getByRole("option", { name: "AWS · API Gateway key" }).click();
+  await dialog.getByLabel("API key id or ARN").fill("team-key");
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await save.click();
+  await row.getByRole("button", { name: "Edit the AWS source of apiKey" }).click();
+  await dialog.getByRole("radio", { name: /Only on this machine/ }).check();
+  await expect(dialog.getByText(/Teammates keep the file's source \(team-key\)/)).toBeVisible();
+  await dialog.getByLabel("API key id or ARN").fill("my-own-key");
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(row).toContainText("my-own-key");
+  state = await backend(app);
+  expect(
+    state.environments[0].variables.find((v: { name: string }) => v.name === "apiKey").source,
+  ).toMatchObject({ apiKeyId: "team-key" });
+  expect(state.awsSecretSources["echo:local"].apiKey).toMatchObject({ apiKeyId: "my-own-key" });
+});

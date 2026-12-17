@@ -172,6 +172,7 @@ function initialState() {
     /** The environment's AWS profile and the per-value ones (PLAN.md M26). */
     envAwsProfile: null as string | null,
     awsSecretProfiles: new Map<string, Record<string, string>>(),
+    awsSecretSources: new Map<string, Record<string, unknown>>(),
     /** Running sends and runs that can be cancelled, by request/run id. */
     cancelled: new Set<string>(),
     /** Files written by "Save response" (path → response id). */
@@ -799,6 +800,19 @@ const handlers: Record<string, (args: any) => unknown> = {
     );
     return null;
   },
+  get_aws_secret_sources: ({ scope, environment }) =>
+    state.awsSecretSources.get(`${scopeKey(scope)}:${environment}`) ?? {},
+  set_aws_secret_source: ({ scope, environment, variable, source }) => {
+    const key = `${scopeKey(scope)}:${environment}`;
+    const others = Object.entries(state.awsSecretSources.get(key) ?? {}).filter(
+      ([name]) => name !== variable,
+    );
+    state.awsSecretSources.set(
+      key,
+      Object.fromEntries(source ? [...others, [variable, source]] : others),
+    );
+    return null;
+  },
   // A secret named like "…/json" is a JSON object; "denied…" fails like a missing permission.
   check_aws_source: ({ source, profile }) => {
     const id = source.secretId ?? source.userPoolId ?? source.apiKeyId ?? "";
@@ -1082,6 +1096,7 @@ export function installFakeBackend() {
       secrets: Object.fromEntries(state.secrets),
       envOverrides: Object.fromEntries(state.envOverrides),
       awsSecretProfiles: Object.fromEntries(state.awsSecretProfiles),
+      awsSecretSources: Object.fromEntries(state.awsSecretSources),
       staged: [...state.staged],
       historyResponses: Object.fromEntries(state.historyResponses),
       collectionStates: Object.fromEntries(state.collectionStates),
