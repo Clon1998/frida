@@ -390,3 +390,37 @@ fn named_collections_go_into_the_collections_folder() {
         ["./collections/orders-api", "./collections/orders-api-2"]
     );
 }
+
+#[test]
+fn cloned_folders_are_recognized_as_workspace_or_collections() {
+    use frida_core::storage::{FolderContent, create_collection, create_workspace, find_content};
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path();
+    assert_eq!(find_content(dir), FolderContent::Nothing);
+
+    // Collections one and two levels down; not inside hidden folders or other collections.
+    create_collection(&dir.join("orders"), "Orders").unwrap();
+    create_collection(&dir.join("apis/payments"), "Payments").unwrap();
+    create_collection(&dir.join("orders/nested"), "Nested").unwrap();
+    create_collection(&dir.join(".cache/hidden"), "Hidden").unwrap();
+    create_collection(&dir.join("a/b/too-deep"), "Deep").unwrap();
+    let found = |c: FolderContent| match c {
+        FolderContent::Collections { dirs } => dirs,
+        other => panic!("{other:?}"),
+    };
+    let expected = [dir.join("apis/payments"), dir.join("orders")]
+        .map(|d| d.to_string_lossy().into_owned())
+        .to_vec();
+    assert_eq!(found(find_content(dir)), expected);
+
+    // A collection at the top is the only one.
+    create_collection(dir, "Root").unwrap();
+    assert_eq!(
+        found(find_content(dir)),
+        vec![dir.to_string_lossy().into_owned()]
+    );
+
+    // A workspace wins.
+    create_workspace(dir, "Team").unwrap();
+    assert_eq!(find_content(dir), FolderContent::Workspace);
+}

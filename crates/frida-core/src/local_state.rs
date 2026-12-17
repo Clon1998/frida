@@ -69,6 +69,9 @@ pub struct Preferences {
     pub check_for_updates: bool,
     /// The HTTP proxy (PLAN.md M16). Its password is in the keychain, not here.
     pub proxy: crate::network::ProxyPreferences,
+    /// The terminal app for "Open in Terminal" (PLAN.md M24): an app name on macOS (`iTerm`),
+    /// a program elsewhere. `None` uses the system's default terminal.
+    pub terminal: Option<String>,
 }
 
 impl Default for Preferences {
@@ -83,6 +86,7 @@ impl Default for Preferences {
             aws: AwsPreferences::default(),
             check_for_updates: true,
             proxy: crate::network::ProxyPreferences::default(),
+            terminal: None,
         }
     }
 }
@@ -126,6 +130,7 @@ impl Preferences {
                 username: self.proxy.username.trim().to_string(),
                 bypass: self.proxy.bypass.trim().to_string(),
             },
+            terminal: path(&self.terminal),
         }
     }
 }
@@ -270,6 +275,15 @@ pub enum Draft {
     },
 }
 
+/// Local values of environment variables, by variable name (PLAN.md M24): what this machine
+/// uses instead of the value in the environment file.
+pub type EnvOverrides = std::collections::BTreeMap<String, String>;
+
+/// `env-overrides.json`: scope id (collection id or workspace hash, as for the keychain) →
+/// environment name → overrides.
+type OverridesFile =
+    std::collections::BTreeMap<String, std::collections::BTreeMap<String, EnvOverrides>>;
+
 /// Reads and writes the local state files below one base directory (the app data dir).
 #[derive(Debug, Clone)]
 pub struct LocalStore {
@@ -345,6 +359,77 @@ impl LocalStore {
         }
     }
 
+    /// The local overrides of environment `env` in `scope_id` (empty when there are none).
+    pub fn load_env_overrides(&self, scope_id: &str, env: &str) -> EnvOverrides {
+        let mut file: OverridesFile = load_or_default(&self.overrides_path());
+        file.get_mut(scope_id)
+            .and_then(|envs| envs.remove(env))
+            .unwrap_or_default()
+    }
+
+    /// Replaces the overrides of an environment; empty `overrides` removes its entry.
+    pub fn save_env_overrides(
+        &self,
+        scope_id: &str,
+        env: &str,
+        overrides: &EnvOverrides,
+    ) -> Result<()> {
+        self.update_overrides(scope_id, |envs| {
+            if overrides.is_empty() {
+                envs.remove(env);
+            } else {
+                envs.insert(env.to_string(), overrides.clone());
+            }
+        })
+    }
+
+    /// Moves the overrides along when an environment is renamed.
+    pub fn rename_env_overrides(&self, scope_id: &str, old: &str, new: &str) -> Result<()> {
+        self.update_overrides(scope_id, |envs| {
+            if let Some(overrides) = envs.remove(old) {
+                envs.insert(new.to_string(), overrides);
+            }
+        })
+    }
+
+    /// Gives the copy of a duplicated (or transferred) environment the same overrides.
+    pub fn copy_env_overrides(&self, from: (&str, &str), to: (&str, &str)) -> Result<()> {
+        let overrides = self.load_env_overrides(from.0, from.1);
+        if overrides.is_empty() {
+            return Ok(());
+        }
+        self.save_env_overrides(to.0, to.1, &overrides)
+    }
+
+    pub fn delete_env_overrides(&self, scope_id: &str, env: &str) -> Result<()> {
+        self.save_env_overrides(scope_id, env, &EnvOverrides::new())
+    }
+
+    /// Read, change and write `env-overrides.json`, skipping the write when nothing changed.
+    /// `change` gets the environments of one scope; `FnOnce` means it is called at most once.
+    fn update_overrides(
+        &self,
+        scope_id: &str,
+        change: impl FnOnce(&mut std::collections::BTreeMap<String, EnvOverrides>),
+    ) -> Result<()> {
+        let path = self.overrides_path();
+        let mut file: OverridesFile = load_or_default(&path);
+        let before = file.clone();
+        let envs = file.entry(scope_id.to_string()).or_default();
+        change(envs);
+        if envs.is_empty() {
+            file.remove(scope_id);
+        }
+        if file == before {
+            return Ok(());
+        }
+        save_json(&path, &file)
+    }
+
+    fn overrides_path(&self) -> PathBuf {
+        self.dir.join("env-overrides.json")
+    }
+
     fn drafts_path(&self, collection_id: &str) -> Result<PathBuf> {
         Ok(self
             .collection_state_path(collection_id)?
@@ -396,6 +481,34 @@ fn save_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn env_overrides_are_saved_renamed_copied_and_deleted() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = LocalStore::new(dir.path());
+        assert!(store.load_env_overrides("col", "dev").is_empty());
+
+        let overrides = EnvOverrides::from([("user".to_string(), "patrick".to_string())]);
+        store.save_env_overrides("col", "dev", &overrides).unwrap();
+        assert_eq!(store.load_env_overrides("col", "dev"), overrides);
+        // Same environment name, other scope: separate.
+        assert!(store.load_env_overrides("ws-1", "dev").is_empty());
+
+        store.rename_env_overrides("col", "dev", "local").unwrap();
+        assert!(store.load_env_overrides("col", "dev").is_empty());
+        assert_eq!(store.load_env_overrides("col", "local"), overrides);
+
+        store
+            .copy_env_overrides(("col", "local"), ("ws-1", "local copy"))
+            .unwrap();
+        assert_eq!(store.load_env_overrides("ws-1", "local copy"), overrides);
+
+        store.delete_env_overrides("col", "local").unwrap();
+        store.delete_env_overrides("ws-1", "local copy").unwrap();
+        // Nothing left: empty scopes are dropped from the file.
+        let text = std::fs::read_to_string(dir.path().join("env-overrides.json")).unwrap();
+        assert_eq!(text.trim(), "{}");
+    }
 
     #[test]
     fn preferences_are_kept_in_range() {

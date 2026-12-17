@@ -20,6 +20,7 @@ pub mod network;
 pub mod runner;
 pub mod secrets;
 pub mod storage;
+pub mod terminal;
 pub mod vars;
 pub mod watch;
 pub mod yaml;

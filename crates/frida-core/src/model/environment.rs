@@ -35,6 +35,29 @@ impl Environment {
         }
     }
 
+    /// Uses this machine's local values (PLAN.md M24) instead of the file's, in memory only.
+    /// Only plain variables can be overridden: secrets already have per-user values.
+    pub fn apply_overrides(&mut self, overrides: &std::collections::BTreeMap<String, String>) {
+        for variable in self.variables.iter_mut().filter(|v| !v.secret) {
+            if let Some(value) = overrides.get(&variable.name) {
+                variable.value = Some(value.clone());
+            }
+        }
+    }
+
+    /// The overrides that still apply to this environment: those of plain variables it has.
+    /// Used when saving, so a renamed, removed or now-secret variable drops its override.
+    pub fn applicable_overrides(
+        &self,
+        overrides: &std::collections::BTreeMap<String, String>,
+    ) -> std::collections::BTreeMap<String, String> {
+        overrides
+            .iter()
+            .filter(|(name, _)| self.variables.iter().any(|v| !v.secret && v.name == **name))
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect()
+    }
+
     /// Returns a copy that is safe to write to disk: secret variables lose their value.
     ///
     /// Secret values live in the OS keychain (M2) and must never end up in YAML (PLAN.md §6).
@@ -127,5 +150,47 @@ impl SecretSource {
             | Self::ApiGatewayKey { region, .. } => region,
         };
         region.as_deref().map(str::trim).filter(|r| !r.is_empty())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use super::*;
+
+    fn var(name: &str, value: Option<&str>, secret: bool) -> EnvVariable {
+        EnvVariable {
+            name: name.into(),
+            value: value.map(str::to_string),
+            secret,
+            source: None,
+            enabled: true,
+        }
+    }
+
+    #[test]
+    fn overrides_replace_plain_values_but_never_secrets() {
+        let mut env = Environment::new("dev");
+        env.variables = vec![
+            var("baseUrl", Some("https://dev.example.com"), false),
+            var("user", Some(""), false),
+            var("token", None, true),
+        ];
+        let overrides = BTreeMap::from([
+            ("user".to_string(), "patrick".to_string()),
+            ("token".to_string(), "leaked?".to_string()),
+            ("gone".to_string(), "x".to_string()),
+        ]);
+        assert_eq!(
+            env.applicable_overrides(&overrides),
+            BTreeMap::from([("user".to_string(), "patrick".to_string())])
+        );
+        env.apply_overrides(&overrides);
+        let values: Vec<Option<&str>> = env.variables.iter().map(|v| v.value.as_deref()).collect();
+        assert_eq!(
+            values,
+            [Some("https://dev.example.com"), Some("patrick"), None]
+        );
     }
 }

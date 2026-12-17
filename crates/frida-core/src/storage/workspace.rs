@@ -212,3 +212,61 @@ fn same_dir(a: &Path, b: &Path) -> bool {
         _ => a == b,
     }
 }
+
+/// What a folder holds, e.g. a freshly cloned repository (PLAN.md M24).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum FolderContent {
+    /// `frida-workspace.yaml` at the top: open it as the workspace.
+    Workspace,
+    /// Folders with a `collection.yaml` (absolute, sorted): the folder itself, or folders one
+    /// or two levels down.
+    Collections {
+        dirs: Vec<String>,
+    },
+    Nothing,
+}
+
+/// How deep [`find_content`] looks for collections below the folder.
+const COLLECTION_SEARCH_DEPTH: usize = 2;
+
+/// Looks for a workspace or collections in `dir`. Hidden folders (`.git`) and
+/// `node_modules` are skipped; a collection's own subfolders are not searched further.
+pub fn find_content(dir: &Path) -> FolderContent {
+    if dir.join(WORKSPACE_FILE).is_file() {
+        return FolderContent::Workspace;
+    }
+    let mut dirs = Vec::new();
+    collect_collections(dir, 0, &mut dirs);
+    if dirs.is_empty() {
+        return FolderContent::Nothing;
+    }
+    dirs.sort();
+    FolderContent::Collections {
+        dirs: dirs
+            .iter()
+            .map(|d| d.to_string_lossy().into_owned())
+            .collect(),
+    }
+}
+
+fn collect_collections(dir: &Path, depth: usize, found: &mut Vec<PathBuf>) {
+    if dir.join(COLLECTION_FILE).is_file() {
+        found.push(dir.to_path_buf());
+        return;
+    }
+    if depth == COLLECTION_SEARCH_DEPTH {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        let is_dir = entry.file_type().is_ok_and(|t| t.is_dir());
+        if is_dir && !name.starts_with('.') && name != "node_modules" {
+            collect_collections(&entry.path(), depth + 1, found);
+        }
+    }
+}
