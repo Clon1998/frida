@@ -14,7 +14,7 @@ A collection is a folder of YAML files, and it can live in any git repository. T
   owned by other teams.
 
 Each developer keeps their own **workspace**, a folder with a `frida-workspace.yaml` that lists the collections
-they work with (**Add existing collection…** picks a folder anywhere). The workspace can be committed too, but it
+they work with (**Add collection → Existing folder…** picks a folder anywhere, **Clone from git…** clones a repository first). The workspace can be committed too, but it
 doesn't have to be: it is just a list of paths.
 
 ## Environments
@@ -65,8 +65,8 @@ Requests are one file each, written in a stable order, so a pull request shows e
 a changed URL, an edited test. Renaming a request renames its file; reordering only changes `seq`.
 
 In the app, the **Git** tab shows the changed files with a side-by-side diff, and can stage, commit, push, pull,
-switch branches and manage remotes. New teammates start with **Clone from git…** on the start screen: it clones the
-repository and opens its workspace (or adds its collections). Merge conflicts are resolved in your usual git tool; the files are plain YAML, so that is
+switch branches and manage remotes. New teammates start with **Clone from git…** (start screen, or **Add collection** in the
+collection menu): it clones the repository and adds its collections (or opens its workspace). Merge conflicts are resolved in your usual git tool; the files are plain YAML, so that is
 rarely hard.
 
 ## Running on CI
@@ -89,8 +89,8 @@ JUnit and JSON reports, exit codes and every option: [frida-run](cli.md).
 
 1. Create the collection in the API's repository, with `local` and `dev` environments and secrets marked as such.
 2. Commit and open a pull request; colleagues review the YAML like any other change.
-3. Everyone installs Frida, **Add existing collection…** → the folder in their clone, enters the secret values
-   (or picks an AWS profile).
+3. Everyone installs Frida, **Add collection → Clone from git…** (or **Existing folder…** for a clone they already
+   have), enters the secret values (or picks an AWS profile).
 4. Add a `frida-run` step to the API's CI pipeline.
 
 Keep everyone on a recent version; Frida offers updates itself (and asks before installing). Files carry a format

@@ -8,8 +8,10 @@
   Settings → Git.
 - **Remotes**: the Git panel lists, adds, edits (name and URL) and removes remotes. Without one it shows **Add
   remote…**; the first push of a branch goes to `origin`, or to the only remote.
-- **Clone from git…** on the start screen and in the workspace menu: clones into a new folder, then opens the
-  repository's workspace, adds its collections to the open workspace, or creates a workspace for them.
+- **Clone from git…** in the collection menu and on the start screen: clones into a new folder, then adds its
+  collections to the open workspace, opens the repository's workspace, or creates a workspace for them.
+- **Shorter collection menu**: **Add collection ▸** (new, existing folder, clone) and **Import ▸** (OpenAPI,
+  Bruno, Frida archive) are submenus now.
 - **Values only on this machine**: any plain environment variable can get a local value (laptop icon in the
   environment editor). It lives in `env-overrides.json` in the app data folder; the environment file keeps the
   shared value, so personal values never show up as a git diff.

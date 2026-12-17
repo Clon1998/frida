@@ -20,7 +20,9 @@ import { useWorkspace } from "@/stores/workspace";
 
 /**
  * "Clone from git…" (PLAN.md M24): clones a repository into a new folder, then opens what is in
- * it: its workspace, or its collections (added to the open workspace, or to a new one).
+ * it. Git is per collection, so with a workspace open (the collection menu) the clone's
+ * collections are added to it; a cloned workspace is only opened after asking. From the start
+ * screen, a cloned workspace opens right away and collections get a new workspace.
  */
 export function CloneDialog() {
   const isOpen = useDialogs((s) => s.cloneOpen);
@@ -58,6 +60,8 @@ function CloneFlow({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   /** Collections found in a clone while no workspace is open: one has to be created first. */
   const [orphans, setOrphans] = useState<{ dir: string; collections: string[] } | null>(null);
+  /** A cloned workspace while another one is open: open it only if the user says so. */
+  const [otherWorkspace, setOtherWorkspace] = useState<string | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -78,7 +82,9 @@ function CloneFlow({ onClose }: { onClose: () => void }) {
     try {
       const cloned = await unwrap(commands.gitClone(url.trim(), parent));
       const { content } = cloned;
-      if (content.kind === "workspace") {
+      if (content.kind === "workspace" && workspace) {
+        setOtherWorkspace(cloned.dir);
+      } else if (content.kind === "workspace") {
         await useWorkspace.getState().openWorkspace(cloned.dir);
         toast.success(`Cloned and opened “${folderName(cloned.dir)}”`);
         onClose();
@@ -106,6 +112,29 @@ function CloneFlow({ onClose }: { onClose: () => void }) {
   };
 
   if (orphans) return <NewWorkspaceStep {...orphans} onClose={onClose} />;
+  if (otherWorkspace)
+    return (
+      <>
+        <DialogHeader>
+          <DialogTitle>The repository is a workspace</DialogTitle>
+          <DialogDescription>
+            Cloned into <span className="font-mono">{otherWorkspace}</span>. It has its own
+            frida-workspace.yaml. Open it instead of “{workspace?.name}”? Your current workspace
+            stays in the recent list.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Not now
+          </Button>
+          <Button
+            onClick={() => void useWorkspace.getState().openWorkspace(otherWorkspace).then(onClose)}
+          >
+            Open workspace
+          </Button>
+        </DialogFooter>
+      </>
+    );
 
   const target = name && parent ? joinPath(parent, name) : null;
   return (
@@ -119,9 +148,10 @@ function CloneFlow({ onClose }: { onClose: () => void }) {
       <DialogHeader>
         <DialogTitle>Clone from git</DialogTitle>
         <DialogDescription>
-          Uses your SSH agent or git credential helper; Frida can&apos;t ask for a password. A
-          workspace in the repository is opened, collections are added to{" "}
-          {workspace ? `“${workspace.name}”` : "a new workspace"}.
+          Uses your SSH agent or git credential helper; Frida can&apos;t ask for a password.{" "}
+          {workspace
+            ? `The collections in the repository are added to “${workspace.name}”.`
+            : "A workspace in the repository is opened; collections get a new workspace."}
         </DialogDescription>
       </DialogHeader>
       <label className="flex flex-col gap-1 text-sm">

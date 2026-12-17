@@ -6,7 +6,6 @@ import {
   Download,
   FileArchive,
   FolderOpen,
-  GitBranch,
   LogOut,
   Pin,
   PinOff,
@@ -86,9 +85,6 @@ export function WorkspaceSwitcher() {
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => void pickNew()}>
             <Plus /> New workspace…
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => useDialogs.getState().openClone()}>
-            <GitBranch /> Clone from git…
           </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={() =>

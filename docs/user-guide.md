@@ -156,9 +156,9 @@ see its response. Scripts can skip requests, jump to another one (`fri.setNextRe
 
 ## Import and export
 
-- **OpenAPI 3.0/3.1** (YAML or JSON file): **Import OpenAPI…** in the sidebar. Folders come from the URL paths or
+- **OpenAPI 3.0/3.1** (YAML or JSON file): **Import → OpenAPI…** in the collection menu. Folders come from the URL paths or
   from the tags; you see a summary before anything is written.
-- **Bruno** collections, both the `.bru` and the YAML format: **Import Bruno collection…**. Assertions become tests,
+- **Bruno** collections, both the `.bru` and the YAML format: **Import → Bruno collection…**. Assertions become tests,
   secrets become empty secret variables you fill in afterwards. The Bruno folder is only read.
 - **curl**: paste a curl command into the URL bar, or use **New request from curl…**. **Copy as curl** in a
   request's context menu exports one, with variables resolved or kept, for bash or PowerShell. Secrets are `***`
@@ -167,7 +167,7 @@ see its response. Scripts can skip requests, jump to another one (`fri.setNextRe
   **Import Frida archive…** reads one. Archives never contain secret values.
 
 You can also drag the file (or the Bruno folder) from Finder or Explorer onto the window: the matching import opens
-with it. **Import OpenAPI…** also takes a URL to download the spec from (through the proxy from the settings).
+with it. **Import → OpenAPI…** also takes a URL to download the spec from (through the proxy from the settings).
 
 ## Git
 
@@ -177,9 +177,10 @@ repository. You can stage and unstage files, commit, push, pull (fast-forward on
 Terminal**, which opens your terminal in the collection folder (also in the collection menu). The first push of a
 branch goes to `origin`, or to the only remote.
 
-**Clone from git…** (start screen and workspace menu) clones a repository into a new folder next to your
-workspace. A workspace in it is opened; its collections are added to the open workspace, or, from the start screen,
-to a new workspace you create for them (inside the repository, to commit it for the team, or anywhere else).
+**Clone from git…** (collection menu → **Add collection**, and the start screen) clones a repository into a new
+folder next to your workspace and adds its collections to the open workspace. From the start screen, a repository
+that holds a whole workspace is opened; one with only collections gets a new workspace you create for them (inside
+the repository, to commit it for the team, or anywhere else).
 **Changes** opens a tab with a side-by-side or unified diff of each file. Frida uses your installed `git`, so
 your SSH keys and credential helpers just work. It never runs destructive commands (reset, force push, clean);
 merge conflicts are resolved in your usual git tool.

@@ -241,7 +241,8 @@ test("git: a saved change shows up in the changes tab and can be committed", asy
 test("OpenAPI import shows a preview with the folder grouping", async ({ app }) => {
   await openWorkspace(app);
   await app.getByRole("button", { name: "Echo API" }).click();
-  await app.getByRole("menuitem", { name: "Import OpenAPI…" }).click();
+  await app.getByRole("menuitem", { name: "Import" }).click();
+  await app.getByRole("menuitem", { name: "OpenAPI…" }).click();
   await app.getByRole("button", { name: "Choose file…" }).click();
   const dialog = app.getByRole("dialog");
   await expect(dialog).toContainText("Petstore");
@@ -253,7 +254,8 @@ test("OpenAPI import shows a preview with the folder grouping", async ({ app }) 
 test("an OpenAPI file can be dropped onto the import dialog", async ({ app }) => {
   await openWorkspace(app);
   await app.getByRole("button", { name: "Echo API" }).click();
-  await app.getByRole("menuitem", { name: "Import OpenAPI…" }).click();
+  await app.getByRole("menuitem", { name: "Import" }).click();
+  await app.getByRole("menuitem", { name: "OpenAPI…" }).click();
   const dialog = app.getByRole("dialog");
   await expect(dialog.getByRole("button", { name: /Choose file…/ })).toContainText(
     "or drop the file here",
@@ -294,7 +296,8 @@ test("dropping a file onto the window opens the matching import", async ({ app }
 test("an OpenAPI spec can be imported from a URL", async ({ app }) => {
   await openWorkspace(app);
   await app.getByRole("button", { name: "Echo API" }).click();
-  await app.getByRole("menuitem", { name: "Import OpenAPI…" }).click();
+  await app.getByRole("menuitem", { name: "Import" }).click();
+  await app.getByRole("menuitem", { name: "OpenAPI…" }).click();
   const dialog = app.getByRole("dialog");
   const load = dialog.getByRole("button", { name: "Load" });
   await dialog.getByLabel("OpenAPI URL").fill("not a url");

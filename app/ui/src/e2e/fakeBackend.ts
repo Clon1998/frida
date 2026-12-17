@@ -165,6 +165,8 @@ function initialState() {
     terminals: [] as string[],
     /** What "Clone from git…" cloned: url and parent folder. */
     clones: [] as { url: string; parent: string }[],
+    /** Folders "Add collection" added (the fake workspace doesn't show them). */
+    addedCollections: [] as string[],
     /** Local environment values, by `${scopeKey}:${env}` (PLAN.md M24). */
     envOverrides: new Map<string, Record<string, string>>(),
     /** Running sends and runs that can be cancelled, by request/run id. */
@@ -937,13 +939,23 @@ const handlers: Record<string, (args: any) => unknown> = {
       .replace(/\.git$/, "")
       .split(/[/:]/)
       .pop() || null,
+  // A URL with "workspace" in it clones a workspace, anything else one collection.
   git_clone: ({ url, parent }) => {
     state.clones.push({ url, parent });
-    const name = url
+    const dir = `${parent}/${url
       .replace(/\.git$/, "")
       .split(/[/:]/)
-      .pop();
-    return { dir: `${parent}/${name}`, content: { kind: "workspace" } };
+      .pop()}`;
+    return {
+      dir,
+      content: url.includes("workspace")
+        ? { kind: "workspace" }
+        : { kind: "collections", dirs: [dir] },
+    };
+  },
+  add_collection: ({ dir }) => {
+    state.addedCollections.push(dir);
+    return overview();
   },
   open_terminal: ({ dir }) => {
     state.terminals.push(dir);

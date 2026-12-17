@@ -13,10 +13,12 @@ import {
   FileArchive,
   FileUp,
   FolderPlus,
+  GitBranch,
   Library,
   Plus,
   Settings,
   SquareTerminal,
+  X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -26,6 +28,9 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ConfirmDialog } from "@/components/workspace/ConfirmDialog";
@@ -110,46 +115,66 @@ export function Sidebar() {
               </DropdownMenuItem>
             ))}
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => setCreating(true)}>
-              <Plus /> New collection…
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => void pickExistingCollection()}>
-              <FolderPlus /> Add existing collection…
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setImporting("openapi")}>
-              <FileUp /> Import OpenAPI…
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setImporting("bruno")}>
-              <FileUp /> Import Bruno collection…
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() => useDialogs.getState().openArchiveImport(active?.dir ?? null, "")}
-            >
-              <FileArchive /> Import Frida archive…
-            </DropdownMenuItem>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <Plus /> Add collection
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <DropdownMenuItem onSelect={() => setCreating(true)}>
+                  <Plus /> New collection…
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void pickExistingCollection()}>
+                  <FolderPlus /> Existing folder…
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => useDialogs.getState().openClone()}>
+                  <GitBranch /> Clone from git…
+                </DropdownMenuItem>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <FileUp /> Import
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <DropdownMenuItem onSelect={() => setImporting("openapi")}>
+                  <FileUp /> OpenAPI…
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setImporting("bruno")}>
+                  <FileUp /> Bruno collection…
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() => useDialogs.getState().openArchiveImport(active?.dir ?? null, "")}
+                >
+                  <FileArchive /> Frida archive…
+                </DropdownMenuItem>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
             {active && (
-              <DropdownMenuItem
-                onSelect={() =>
-                  void exportArchive({ kind: "collection", collectionDir: active.dir }, active.name)
-                }
-              >
-                <Download /> Export “{active.name}”…
-              </DropdownMenuItem>
-            )}
-            {active && (
-              <DropdownMenuItem onSelect={() => void openTab(active.dir, "")}>
-                <Settings /> Collection settings…
-              </DropdownMenuItem>
-            )}
-            {active && (
-              <DropdownMenuItem onSelect={() => void openTerminal(active.dir)}>
-                <SquareTerminal /> Open in Terminal
-              </DropdownMenuItem>
-            )}
-            {active && (
-              <DropdownMenuItem onSelect={() => setRemoving(true)}>
-                Remove “{active.name}” from workspace
-              </DropdownMenuItem>
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel className="truncate text-xs text-muted-foreground">
+                  {active.name}
+                </DropdownMenuLabel>
+                <DropdownMenuItem onSelect={() => void openTab(active.dir, "")}>
+                  <Settings /> Collection settings…
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() =>
+                    void exportArchive(
+                      { kind: "collection", collectionDir: active.dir },
+                      active.name,
+                    )
+                  }
+                >
+                  <Download /> Export…
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void openTerminal(active.dir)}>
+                  <SquareTerminal /> Open in Terminal
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setRemoving(true)}>
+                  <X /> Remove from workspace
+                </DropdownMenuItem>
+              </>
             )}
           </DropdownMenuContent>
         </DropdownMenu>
@@ -220,6 +245,9 @@ export function Sidebar() {
           </Button>
           <Button size="sm" variant="outline" onClick={() => void pickExistingCollection()}>
             Add existing…
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => useDialogs.getState().openClone()}>
+            Clone from git…
           </Button>
           <Button size="sm" variant="outline" onClick={() => setImporting("openapi")}>
             Import OpenAPI…

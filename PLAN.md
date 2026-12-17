@@ -904,11 +904,15 @@ the tab shortcuts). Manually: "Quit Frida" in `pnpm tauri dev` saves and quits.
   macOS, Windows Terminal (else PowerShell) on Windows, `$TERMINAL` / `x-terminal-emulator` on Linux.
 - [x] Remotes in the Git panel: list, add, edit (name and URL) and remove (with a confirmation). Push without an
   upstream uses `origin`, else the only remote, and says "Add a remote first" when there is none.
-- [x] "Clone from git…" on the start screen and in the workspace menu: URL + parent folder, cloned into
-  `<parent>/<repo name>`. A `frida-workspace.yaml` at the root opens as the workspace; collections
-  (`collection.yaml` at the root or one or two levels down) are added to the open workspace, or, from the start
-  screen, to a new workspace the user creates for them. Anything else is an error that names what was looked for.
+- [x] "Clone from git…" on the start screen and in the collection menu (Add collection ▸): URL + parent folder,
+  cloned into `<parent>/<repo name>`. Collections (`collection.yaml` at the root or one or two levels down) are
+  added to the open workspace, or, from the start screen, to a new workspace the user creates for them. A
+  `frida-workspace.yaml` at the root opens as the workspace: right away from the start screen, after asking when
+  another workspace is open. Anything else is an error that names what was looked for.
   Credentials come from the user's SSH agent / credential helper (no prompts); an auth failure says so.
+- [x] The collection menu groups its entries: **Add collection ▸** (New…, Existing folder…, Clone from git…),
+  **Import ▸** (OpenAPI…, Bruno collection…, Frida archive…), then the active collection's own actions (settings,
+  export, Open in Terminal, remove).
 - [x] Local environment overrides: any non-secret variable can get a value "only on this machine". It is kept in
   local state (§4.6), the YAML keeps the shared value, so personal values never show up as a git diff. The editor
   marks overridden rows and shows the shared value; sending, the runner and the inspector use the override.
@@ -1326,6 +1330,11 @@ Deviations from and clarifications of this plan, newest last.
   refused-transport check; `remote` is limited to listing, `add`, `rename`, `set-url` and `remove`. Removing a remote
   deletes no commits (only its remote-tracking refs), so it is allowed after a confirmation in the UI. Clone uses a
   10 minute timeout instead of the 2 minutes of fetch/push.
+- **2026-12-17 (M24) Clone lives in the collection menu, not the workspace menu (Patrick's review).** Git is per
+  collection (§12): a repository holds one or more collections, the workspace is a personal list of paths. So with
+  a workspace open, cloning adds collections; a repository that is itself a workspace is only opened after asking.
+  The start screen keeps "Clone from git…" for both cases. The collection menu had grown to ten entries, so adding
+  and importing moved into submenus.
 - **2026-12-17 (M24) "Open in Terminal" starts a fixed program with the folder as its only argument** (or working
   directory), never through a shell, so a folder name can't inject a command.
 

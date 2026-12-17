@@ -6,7 +6,7 @@ What carries over, what doesn't, and how the concepts map.
 
 Frida's concepts come from Bruno, so most things carry over directly.
 
-1. **Import Bruno collection…** in the sidebar, then pick the Bruno collection folder. Both the `.bru` format and
+1. **Import → Bruno collection…** in the collection menu, then pick the Bruno collection folder. Both the `.bru` format and
    Bruno's YAML format are read; the Bruno folder itself is only read, never changed.
 2. You get a summary first. Requests, folders, headers, auth, variables, environments, scripts, tests and docs are
    converted. Bruno's `assert` blocks become tests.
@@ -30,7 +30,7 @@ differs (for example, `bru.setEnvVar` changes the environment in memory unless y
 
 There is **no Postman import yet**. These routes work today:
 
-- **Import the API's OpenAPI description** if it has one (**Import OpenAPI…**, 3.0 or 3.1, YAML or JSON). This is
+- **Import the API's OpenAPI description** if it has one (**Import → OpenAPI…**, 3.0 or 3.1, YAML or JSON). This is
   usually the quickest way to get every endpoint, with folders by path or by tag.
 - **Convert the Postman collection to OpenAPI** with a third-party converter such as
   [`@readme/postman-to-openapi`](https://www.npmjs.com/package/@readme/postman-to-openapi), then import that.
