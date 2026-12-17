@@ -80,3 +80,31 @@ test("deleting the active environment selects no environment", async ({ app }) =
   await expect(entry(app, "local")).toHaveCount(0);
   await expect(app.getByTitle("Environments", { exact: true })).toHaveText(/No environment/);
 });
+
+test("a value only on this machine leaves the environment file alone", async ({ app }) => {
+  await openWorkspace(app);
+  await openEnvironments(app);
+  await entry(app, "local").click();
+
+  // Typed into the shared value first, then moved to "only on this machine".
+  const main = app.getByRole("main");
+  await main.getByPlaceholder("value").first().fill("http://localhost:9999");
+  await main.getByRole("button", { name: "Only on this machine" }).first().click();
+  await expect(main.getByLabel("baseUrl on this machine")).toHaveValue("http://localhost:9999");
+  await expect(main.getByTitle("The file keeps: http://localhost:8080")).toHaveText("local");
+  await main.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(app.getByText('Saved "local"')).toBeVisible();
+
+  const state = await backend(app);
+  // The file keeps the shared value; the local one is in local state.
+  expect(state.environments[0].variables[0].value).toBe("http://localhost:8080");
+  expect(state.envOverrides).toEqual({ "echo:local": { baseUrl: "http://localhost:9999" } });
+  // Still there after a reload of the list.
+  await expect(main.getByLabel("baseUrl on this machine")).toHaveValue("http://localhost:9999");
+
+  // Off again: the file's value applies.
+  await main.getByRole("button", { name: "Only on this machine" }).first().click();
+  await expect(main.getByPlaceholder("value").first()).toHaveValue("http://localhost:8080");
+  await main.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(async () => (await backend(app)).envOverrides).toEqual({});
+});

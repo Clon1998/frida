@@ -24,6 +24,11 @@ export interface EnvEntry {
   environment: EnvModel;
   /** Secret variables that have a value in the keychain. */
   setSecrets: string[];
+  /**
+   * This machine's own values of plain variables, by name (PLAN.md M24). `environment` keeps
+   * the file's values; these never go into the file.
+   */
+  overrides: Record<string, string>;
 }
 
 /**
@@ -81,10 +86,14 @@ interface EnvsState {
   unlock: (password: string) => Promise<boolean>;
 }
 
-/** An environment being edited: the variables, plus secret values typed but not saved yet. */
+/**
+ * An environment being edited: the variables, secret values typed but not saved yet, and the
+ * local overrides as edited (`undefined`: unchanged).
+ */
 export interface EnvDraft {
   draft: EnvModel;
   pending: Record<string, string>;
+  overrides?: Record<string, string>;
 }
 
 export const envDraftKey = (scope: EnvScope, name: string) => `${JSON.stringify(scope)}:${name}`;
@@ -126,7 +135,11 @@ export const useEnvs = create<EnvsState>((set, get) => ({
         unwrap(commands.getActiveEnvironments(dir)),
       ]);
       const entries = (list: typeof global) =>
-        list.map((e) => ({ environment: normalizeEnv(e.environment), setSecrets: e.setSecrets }));
+        list.map((e) => ({
+          environment: normalizeEnv(e.environment),
+          setSecrets: e.setSecrets,
+          overrides: e.overrides,
+        }));
       set((s) => ({
         dir,
         backend,

@@ -1,5 +1,5 @@
 import { arrayMove } from "@dnd-kit/sortable";
-import { Ban, ClipboardPaste, Copy, Eye, EyeOff, Lock, Plus, Trash2 } from "lucide-react";
+import { Ban, ClipboardPaste, Copy, Eye, EyeOff, Laptop, Lock, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { commands, type EnvScope } from "@/bindings";
@@ -49,6 +49,10 @@ import { cn } from "cn";
 type ScopeKind = "global" | "collection";
 
 const NO_PENDING: Record<string, string> = {};
+
+/** `record` without `key`. */
+const without = (record: Record<string, string>, key: string) =>
+  Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
 
 /**
  * The environment editor tab (PLAN.md §14): global and collection environments, their
@@ -456,21 +460,39 @@ function EnvForm({ dir, scope, entry, onRenamed, onDuplicate }: EnvFormProps) {
   const draft = stored?.draft ?? original;
   /** Secret values typed in this session, by variable name. */
   const pending = stored?.pending ?? NO_PENDING;
+  /** Values only for this machine (PLAN.md M24), as edited. */
+  const overrides = stored?.overrides ?? entry.overrides;
+  const overridesChanged = (o: Record<string, string> | undefined) =>
+    o !== undefined && JSON.stringify(o) !== JSON.stringify(entry.overrides);
   /** Keeps an entry in the store only while something differs from the saved environment. */
   const store = (next: EnvDraft) => {
     const changed =
       JSON.stringify(next.draft) !== JSON.stringify(original) ||
-      Object.keys(next.pending).length > 0;
+      Object.keys(next.pending).length > 0 ||
+      overridesChanged(next.overrides);
     setStored(draftKey, changed ? next : null);
   };
-  const setDraft = (change: EnvModel | ((d: EnvModel) => EnvModel)) => {
+  /** Changes the variables and/or the overrides (both at once, so one edit is one store write). */
+  const edit = (
+    change: (current: { draft: EnvModel; overrides: Record<string, string> }) => {
+      draft?: EnvModel;
+      overrides?: Record<string, string>;
+    },
+  ) => {
     const current = useEnvs.getState().editorDrafts[draftKey];
-    const base = current?.draft ?? original;
+    const base = {
+      draft: current?.draft ?? original,
+      overrides: current?.overrides ?? entry.overrides,
+    };
+    const next = change(base);
     store({
-      draft: typeof change === "function" ? change(base) : change,
+      draft: next.draft ?? base.draft,
       pending: current?.pending ?? {},
+      overrides: next.overrides ?? current?.overrides,
     });
   };
+  const setDraft = (change: EnvModel | ((d: EnvModel) => EnvModel)) =>
+    edit(({ draft: d }) => ({ draft: typeof change === "function" ? change(d) : change }));
   const setPending = (
     change: Record<string, string> | ((p: Record<string, string>) => Record<string, string>),
   ) => {
@@ -479,6 +501,7 @@ function EnvForm({ dir, scope, entry, onRenamed, onDuplicate }: EnvFormProps) {
     store({
       draft: current?.draft ?? original,
       pending: typeof change === "function" ? change(base) : change,
+      overrides: current?.overrides,
     });
   };
   /** Secret values the user revealed, by variable name. */
@@ -489,7 +512,29 @@ function EnvForm({ dir, scope, entry, onRenamed, onDuplicate }: EnvFormProps) {
   const keychain = useEnvs((s) => s.backend?.keychain !== false);
 
   const dirty =
-    JSON.stringify(draft) !== JSON.stringify(original) || Object.keys(pending).length > 0;
+    JSON.stringify(draft) !== JSON.stringify(original) ||
+    Object.keys(pending).length > 0 ||
+    overridesChanged(stored?.overrides);
+
+  /**
+   * "Only on this machine": the value moves into a local override and the file keeps its saved
+   * value, so a value typed by mistake into the shared file doesn't end up in git. Off again:
+   * the override is dropped and the file's value applies.
+   */
+  const toggleOverride = (index: number, v: EnvVar) =>
+    edit(({ draft: d, overrides: o }) => {
+      if (o[v.name] !== undefined) return { overrides: without(o, v.name) };
+      // A variable new in this edit goes into the file empty: a template for teammates.
+      const saved = original.variables.find((x) => x.name === v.name && !x.secret);
+      const fileValue = saved ? saved.value : "";
+      return {
+        overrides: { ...o, [v.name]: v.value ?? "" },
+        draft: {
+          ...d,
+          variables: d.variables.map((x, i) => (i === index ? { ...x, value: fileValue } : x)),
+        },
+      };
+    });
 
   const updateVar = (index: number, patch: Partial<EnvVar>) =>
     setDraft((d) => {
@@ -529,6 +574,10 @@ function EnvForm({ dir, scope, entry, onRenamed, onDuplicate }: EnvFormProps) {
       }
       const cleaned = { ...draft, variables: draft.variables.filter((v) => v.name.trim()) };
       await unwrap(commands.saveEnvironment(scope, original.name, forDisk(cleaned)));
+      // After the file: the backend keeps only overrides of variables the file has.
+      if (overridesChanged(stored?.overrides)) {
+        await unwrap(commands.setEnvOverrides(scope, cleaned.name, overrides));
+      }
       const ops = secretOps(original, cleaned, pending);
       for (const { variable, value } of ops.set) {
         await unwrap(commands.setSecret(scope, cleaned.name, variable, value));
@@ -687,6 +736,13 @@ function EnvForm({ dir, scope, entry, onRenamed, onDuplicate }: EnvFormProps) {
       {draft.variables.some((v) => v.secret && v.source && !v.source.account) && (
         <AwsProfilePicker scope={scope} environment={original.name} />
       )}
+      {!secrets && (
+        <p className="-mt-1 text-xs text-muted-foreground">
+          Values are saved in the environment file and shared through git. For your own values
+          (username, local URL), use <Laptop className="inline size-3.5 align-text-bottom" /> to
+          keep them on this machine only: the file keeps the shared value.
+        </p>
+      )}
       {secrets && (
         <p className="-mt-1 text-xs text-muted-foreground">
           Secret values are stored in {keychain ? "the OS keychain" : "an encrypted file"} on this
@@ -749,9 +805,33 @@ function EnvForm({ dir, scope, entry, onRenamed, onDuplicate }: EnvFormProps) {
                 <CellInput
                   placeholder={isNew ? (secrets ? "Add secret" : "Add variable") : "name"}
                   value={v.name}
-                  onChange={(e) =>
-                    updateVar(index, { name: e.target.value, secret: secrets, value: v.value })
-                  }
+                  onChange={(e) => {
+                    const name = e.target.value;
+                    // A renamed variable keeps its local value.
+                    const local = overrides[v.name];
+                    edit(({ draft: d, overrides: o }) => ({
+                      draft: {
+                        ...d,
+                        variables:
+                          index === d.variables.length
+                            ? [
+                                ...d.variables,
+                                {
+                                  name,
+                                  value: v.value,
+                                  secret: secrets,
+                                  source: null,
+                                  enabled: true,
+                                },
+                              ]
+                            : d.variables.map((x, i) =>
+                                i === index ? { ...x, name, secret: secrets } : x,
+                              ),
+                      },
+                      overrides:
+                        local === undefined ? undefined : { ...without(o, v.name), [name]: local },
+                    }));
+                  }}
                 />
               </GridCell>
               {secrets && (
@@ -819,11 +899,57 @@ function EnvForm({ dir, scope, entry, onRenamed, onDuplicate }: EnvFormProps) {
                     )}
                   </div>
                 ) : (
-                  <CellInput
-                    placeholder="value"
-                    value={v.value ?? ""}
-                    onChange={(e) => updateVar(index, { value: e.target.value })}
-                  />
+                  <div className="flex items-center gap-1 pr-1">
+                    {overrides[v.name] !== undefined ? (
+                      <CellInput
+                        aria-label={`${v.name} on this machine`}
+                        placeholder="value on this machine"
+                        title={`Only on this machine. The file has: ${v.value || "(empty)"}`}
+                        value={overrides[v.name]}
+                        onChange={(e) =>
+                          edit(({ overrides: o }) => ({
+                            overrides: { ...o, [v.name]: e.target.value },
+                          }))
+                        }
+                      />
+                    ) : (
+                      <CellInput
+                        placeholder="value"
+                        value={v.value ?? ""}
+                        onChange={(e) => updateVar(index, { value: e.target.value })}
+                      />
+                    )}
+                    {overrides[v.name] !== undefined && (
+                      <Badge
+                        variant="outline"
+                        className="shrink-0"
+                        title={`The file keeps: ${v.value || "(empty)"}`}
+                      >
+                        local
+                      </Badge>
+                    )}
+                    {!isNew && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className={cn(
+                          "size-7 shrink-0",
+                          overrides[v.name] === undefined && "text-muted-foreground",
+                        )}
+                        aria-label="Only on this machine"
+                        aria-pressed={overrides[v.name] !== undefined}
+                        title={
+                          overrides[v.name] !== undefined
+                            ? "Use the file's value again"
+                            : "Only on this machine: keep this value out of the file (and git)"
+                        }
+                        disabled={!v.name.trim()}
+                        onClick={() => toggleOverride(index, v)}
+                      >
+                        <Laptop />
+                      </Button>
+                    )}
+                  </div>
                 )}
               </GridCell>
               <GridCell center>
@@ -835,9 +961,9 @@ function EnvForm({ dir, scope, entry, onRenamed, onDuplicate }: EnvFormProps) {
                     aria-label="Remove variable"
                     onClick={() => {
                       rowIds.remove(rowIndex);
-                      setDraft((d) => ({
-                        ...d,
-                        variables: d.variables.filter((_, i) => i !== index),
+                      edit(({ draft: d, overrides: o }) => ({
+                        draft: { ...d, variables: d.variables.filter((_, i) => i !== index) },
+                        overrides: o[v.name] === undefined ? undefined : without(o, v.name),
                       }));
                     }}
                   >
