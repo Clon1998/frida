@@ -1,6 +1,6 @@
 # Changelog
 
-## M25: One tab bar for all collections (2026-12-17)
+## M25: One tab bar for all collections (2026-12-17, released as 0.9.0)
 
 ### What was built
 - In the **Show all collections** view, the tabs of every collection share one tab bar, in the order they were
@@ -13,7 +13,7 @@ UI only, no Rust changes. Worth knowing instead: tabs are still stored per colle
 the one function that changes tabs (`setCollection` in `app/ui/src/stores/tabs.ts`, with the pure helpers in
 `app/ui/src/lib/tabOrder.ts`), so no other code had to learn about it.
 
-## M24: Feedback round 8, git (2026-12-17)
+## M24: Feedback round 8, git (2026-12-17, released as 0.9.0)
 
 ### What was built
 - **Open in Terminal**: in the collection menu, the collection's right-click menu and the Git panel's **⋯** menu.
