@@ -19,7 +19,9 @@ Workspace                 frida-workspace.yaml + global environments
   auth, variables, scripts, tests and settings that everything below them inherits.
 - The sidebar shows one collection at a time; pick another with the menu at the top. The **Show all collections**
   button next to it lists every collection instead, each with a collapsible header that stays on top while you
-  scroll. Opening a request in a collection selects it, and its tabs, environment, History and Git come along.
+  scroll. In this view all collections share **one tab bar**: tabs stay open side by side in the order you opened
+  them, each with its collection's name. Opening a request or clicking its tab selects its collection, so the
+  environment, History and Git follow. With one collection shown, each collection keeps its own tabs instead.
   Drag a collection's header to reorder the list; the order is saved in `frida-workspace.yaml`, so your team sees it
   too.
 - Everything is a plain YAML file. Commit the collection to git and your team gets the same requests, with clean

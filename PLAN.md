@@ -925,6 +925,20 @@ dialog → workspace opened; remotes dialog; Open in Terminal) and `e2e/envs.e2e
 unchanged). Manually: Open in Terminal on macOS, clone a private repo over SSH.
 *Status 2026-12-17: built; the manual checks are open.*
 
+### M25: One tab bar in the "all collections" view (Patrick's review)
+- [x] With "Show all collections" on, the tab bar holds the tabs of every collection, in the order they were opened,
+  each labelled with its collection while several are mixed. Clicking a tab selects its collection (environment,
+  History and Git follow). Showing one collection keeps the per-collection tab bars (§14).
+- [x] Closing the active tab shows its neighbour in the shared bar, also from another collection; "Close others /
+  to the left / to the right / saved / all" and the unsaved-changes question work across collections.
+- [x] One preview tab in the shared bar; Ctrl+Tab and ⌘1…9 move through all tabs. Turning the view on restores
+  the saved tabs of every collection.
+
+**Acceptance:** Vitest `lib/tabOrder.test.ts` (order across collections, renames and previews keep their place,
+neighbour after closing); Playwright `e2e/workflow.e2e.ts` (tabs of two collections side by side, clicking a tab
+selects its collection, closing shows the neighbour).
+*Status 2026-12-17: done.*
+
 ### Later (backlog, not scheduled)
 - Declarative assertions (Bruno `assert` style).
 - OpenAPI re-sync that preserves user edits.
@@ -1335,6 +1349,13 @@ Deviations from and clarifications of this plan, newest last.
   a workspace open, cloning adds collections; a repository that is itself a workspace is only opened after asking.
   The start screen keeps "Clone from git…" for both cases. The collection menu had grown to ten entries, so adding
   and importing moved into submenus.
+- **2026-12-17 (M25) One tab bar in the "all collections" view (Patrick's review).** Replaces M22's "tabs stay per
+  collection" for that view: switching collections replaced the whole tab bar, which felt like losing your place.
+  Tabs are still stored and persisted per collection (`state/{collectionId}.json`, drafts), so turning the view off
+  gives every collection its own bar back and nothing in local state changes. The shared order is kept in the tabs
+  store (`order`, updated in the one place tabs change) and not persisted: after a restart it follows the collection
+  order. The active tab's collection is the active collection, so the environment picker, History and Git always
+  match the tab you look at. "Reopen closed tab" stays per collection (the active one).
 - **2026-12-17 (M24) "Open in Terminal" starts a fixed program with the folder as its only argument** (or working
   directory), never through a shell, so a folder name can't inject a command.
 

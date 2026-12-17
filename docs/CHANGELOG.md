@@ -1,5 +1,17 @@
 # Changelog
 
+## M25: One tab bar for all collections (2026-12-17)
+
+### What was built
+- In the **Show all collections** view, the tabs of every collection share one tab bar, in the order they were
+  opened and labelled with their collection. Clicking a tab selects its collection; closing one shows its neighbour,
+  whichever collection it belongs to. Showing one collection keeps the per-collection tab bars.
+
+### Rust things worth understanding in this milestone
+UI only, no Rust changes. Worth knowing instead: tabs are still stored per collection; the shared order is derived in
+the one function that changes tabs (`setCollection` in `app/ui/src/stores/tabs.ts`, with the pure helpers in
+`app/ui/src/lib/tabOrder.ts`), so no other code had to learn about it.
+
 ## M24: Feedback round 8, git (2026-12-17)
 
 ### What was built

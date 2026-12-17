@@ -8,6 +8,7 @@ import {
 } from "@/bindings";
 import { showError, toApiError, unwrap } from "@/lib/api";
 import { type CollectionModel, type FolderModel, fromRust, type RequestModel } from "@/lib/model";
+import { neighbourAfterClose, nextTabOrder, splitTabKey, tabKey } from "@/lib/tabOrder";
 import { isUnder } from "@/lib/tree";
 import { useDialogs } from "./dialogs";
 import { envEditorDirty, useEnvs } from "./envs";
@@ -133,6 +134,13 @@ const rememberClosed = (c: CollectionTabs, tabs: Tab[]) =>
 interface TabsState {
   /** Tab sets by collection folder: each collection has its own tabs (PLAN.md §14). */
   byCollection: Record<string, CollectionTabs>;
+  /**
+   * Every open tab of every collection ({@link tabKey}), in tab bar order. The "all
+   * collections" view shows one tab bar for all of them in this order (PLAN.md M25).
+   */
+  order: string[];
+  /** Shows tab `path` of collection `dir`, selecting that collection if it isn't already. */
+  showTab: (dir: string, path: string) => void;
 
   /**
    * Opens (or focuses) the tab for `path`. The kind follows from the path, see {@link kindOf}.
@@ -182,6 +190,9 @@ interface TabsState {
 }
 
 const EMPTY: CollectionTabs = { tabs: [], active: null, expanded: [], preview: null };
+
+/** The "all collections" view is on: one tab bar for every collection (PLAN.md M25). */
+export const sharedTabs = () => useWorkspace.getState().settings?.showAllCollections === true;
 
 /**
  * Makes `path` the active tab. An untouched preview tab is closed when another tab becomes
@@ -333,10 +344,44 @@ export const useTabs = create<TabsState>((set, get) => {
   const tabsOf = (dir: string) => get().byCollection[dir] ?? EMPTY;
   const findTab = (dir: string, path: string) => tabsOf(dir).tabs.find((t) => t.path === path);
 
+  /** The only place tabs change, so the order across collections stays in step. */
   const setCollection = (dir: string, update: (c: CollectionTabs) => CollectionTabs) =>
-    set((s) => ({
-      byCollection: { ...s.byCollection, [dir]: update(s.byCollection[dir] ?? EMPTY) },
-    }));
+    set((s) => {
+      const before = s.byCollection[dir] ?? EMPTY;
+      const after = update(before);
+      const paths = (c: CollectionTabs) => c.tabs.map((t) => t.path);
+      return {
+        byCollection: { ...s.byCollection, [dir]: after },
+        order:
+          before.tabs === after.tabs
+            ? s.order
+            : nextTabOrder(s.order, dir, paths(before), paths(after)),
+      };
+    });
+
+  /**
+   * Runs `close` (closing `paths` of `dir`). With one tab bar for all collections, closing the
+   * active tab shows its neighbour in that bar, which may belong to another collection.
+   */
+  const closeShowingNeighbour = (dir: string, paths: string[], close: () => void) => {
+    const before = get().order;
+    const active = tabsOf(dir).active;
+    const wasActive =
+      useWorkspace.getState().activeCollectionDir === dir &&
+      active !== null &&
+      paths.includes(active);
+    close();
+    if (!wasActive || !sharedTabs()) return;
+    const next = neighbourAfterClose(
+      before,
+      get().order,
+      paths.map((p) => tabKey(dir, p)),
+    );
+    if (next) {
+      const target = splitTabKey(next);
+      get().showTab(target.dir, target.path);
+    }
+  };
 
   /** Updates the document tab at `path` (the environments tab has no document). */
   const updateTab = (dir: string, path: string, update: (tab: DocumentTab) => DocumentTab) =>
@@ -375,6 +420,13 @@ export const useTabs = create<TabsState>((set, get) => {
 
   return {
     byCollection: {},
+    order: [],
+
+    showTab: (dir, path) => {
+      const workspace = useWorkspace.getState();
+      if (workspace.activeCollectionDir !== dir) workspace.setActiveCollection(dir);
+      setCollection(dir, (c) => activate(c, path));
+    },
 
     openTab: async (dir, path, options) => {
       const preview = options?.preview === true;
@@ -396,6 +448,20 @@ export const useTabs = create<TabsState>((set, get) => {
           const opened = activate({ ...c, tabs: [...c.tabs, tab] }, path);
           return { ...opened, preview: preview ? path : (opened.preview ?? null) };
         });
+        // One tab bar: one preview tab in it, not one per collection.
+        if (preview && sharedTabs()) {
+          for (const [other, c] of Object.entries(get().byCollection)) {
+            if (other === dir || !c.preview) continue;
+            const old = c.tabs.find((t) => t.path === c.preview);
+            if (old && isDirty(old)) continue;
+            setCollection(other, (c) => ({
+              ...c,
+              tabs: c.tabs.filter((t) => t.path !== c.preview),
+              active: c.active === c.preview ? (c.tabs[0]?.path ?? null) : c.active,
+              preview: null,
+            }));
+          }
+        }
       } catch (e) {
         showError(e);
       }
@@ -405,18 +471,20 @@ export const useTabs = create<TabsState>((set, get) => {
       setCollection(dir, (c) => (c.preview === path ? { ...c, preview: null } : c)),
 
     closeTab: (dir, path) =>
-      setCollection(dir, (c) => {
-        const index = c.tabs.findIndex((t) => t.path === path);
-        const tabs = c.tabs.filter((t) => t.path !== path);
-        let active = c.active;
-        if (active === path) {
-          // Activate the neighbour, like browsers do.
-          active = tabs[Math.min(index, tabs.length - 1)]?.path ?? null;
-        }
-        const preview = c.preview === path ? null : (c.preview ?? null);
-        const closed = rememberClosed(c, c.tabs.slice(index, index + 1));
-        return { ...c, tabs, active, preview, closed };
-      }),
+      closeShowingNeighbour(dir, [path], () =>
+        setCollection(dir, (c) => {
+          const index = c.tabs.findIndex((t) => t.path === path);
+          const tabs = c.tabs.filter((t) => t.path !== path);
+          let active = c.active;
+          if (active === path) {
+            // Activate the neighbour, like browsers do.
+            active = tabs[Math.min(index, tabs.length - 1)]?.path ?? null;
+          }
+          const preview = c.preview === path ? null : (c.preview ?? null);
+          const closed = rememberClosed(c, c.tabs.slice(index, index + 1));
+          return { ...c, tabs, active, preview, closed };
+        }),
+      ),
 
     reopenClosed: async (dir) => {
       const c = tabsOf(dir);
@@ -449,27 +517,29 @@ export const useTabs = create<TabsState>((set, get) => {
     closeTabs: (dir, paths) => {
       // Closing the environment editor discards its unsaved edits (after the confirmation).
       if (paths.includes(ENVIRONMENTS_TAB)) useEnvs.getState().clearEditorDrafts();
-      setCollection(dir, (c) => {
-        const closing = new Set(paths);
-        const tabs = c.tabs.filter((t) => !closing.has(t.path));
-        // Keep the active tab if it survives; otherwise pick the nearest remaining one.
-        let active = c.active;
-        if (active !== null && closing.has(active)) {
-          const index = c.tabs.findIndex((t) => t.path === active);
-          const after = c.tabs.slice(index).find((t) => !closing.has(t.path));
-          const before = c.tabs
-            .slice(0, index)
-            .reverse()
-            .find((t) => !closing.has(t.path));
-          active = (after ?? before)?.path ?? null;
-        }
-        const preview = c.preview && closing.has(c.preview) ? null : (c.preview ?? null);
-        const closed = rememberClosed(
-          c,
-          c.tabs.filter((t) => closing.has(t.path)),
-        );
-        return { ...c, tabs, active, preview, closed };
-      });
+      closeShowingNeighbour(dir, paths, () =>
+        setCollection(dir, (c) => {
+          const closing = new Set(paths);
+          const tabs = c.tabs.filter((t) => !closing.has(t.path));
+          // Keep the active tab if it survives; otherwise pick the nearest remaining one.
+          let active = c.active;
+          if (active !== null && closing.has(active)) {
+            const index = c.tabs.findIndex((t) => t.path === active);
+            const after = c.tabs.slice(index).find((t) => !closing.has(t.path));
+            const before = c.tabs
+              .slice(0, index)
+              .reverse()
+              .find((t) => !closing.has(t.path));
+            active = (after ?? before)?.path ?? null;
+          }
+          const preview = c.preview && closing.has(c.preview) ? null : (c.preview ?? null);
+          const closed = rememberClosed(
+            c,
+            c.tabs.filter((t) => closing.has(t.path)),
+          );
+          return { ...c, tabs, active, preview, closed };
+        }),
+      );
     },
 
     applyRename: (dir, path, name) =>

@@ -2,7 +2,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { toast } from "sonner";
 import { commands, type ExportSource } from "@/bindings";
 import { showError, unwrap } from "@/lib/api";
-import { useDialogs } from "./dialogs";
+import { type TabGroup, useDialogs } from "./dialogs";
 import { type DiffSelection, useGit } from "./git";
 import { GIT_TAB, isDirty, useTabs } from "./tabs";
 import { useWorkspace } from "./workspace";
@@ -91,10 +91,16 @@ export const openTerminal = (dir: string) => run(() => unwrap(commands.openTermi
  * or cancel) in the app-wide CloseTabsDialog.
  */
 export function closeTabsAsking(dir: string, paths: string[]) {
-  const open = tabs().byCollection[dir]?.tabs ?? [];
-  if (open.some((t) => paths.includes(t.path) && isDirty(t)))
-    useDialogs.getState().openCloseTabs(dir, paths);
-  else tabs().closeTabs(dir, paths);
+  closeTabGroupsAsking([{ dir, paths }]);
+}
+
+/** {@link closeTabsAsking} for tabs of several collections (the shared tab bar, PLAN.md M25). */
+export function closeTabGroupsAsking(groups: TabGroup[]) {
+  const dirty = groups.some(({ dir, paths }) =>
+    (tabs().byCollection[dir]?.tabs ?? []).some((t) => paths.includes(t.path) && isDirty(t)),
+  );
+  if (dirty) useDialogs.getState().openCloseTabs(groups);
+  else for (const { dir, paths } of groups) tabs().closeTabs(dir, paths);
 }
 
 /** Opens the changes tab of `dir`, showing `selection` if given (else what it showed last). */

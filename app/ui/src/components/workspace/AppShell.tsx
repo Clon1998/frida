@@ -27,7 +27,8 @@ import { Sidebar } from "@/components/sidebar/Sidebar";
 import { Button } from "@/components/ui/button";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { useEnvs } from "@/stores/envs";
-import { showsResponse, unsavedDrafts, useTabs } from "@/stores/tabs";
+import { sharedTabs, showsResponse, unsavedDrafts, useTabs } from "@/stores/tabs";
+import { splitTabKey, tabKey } from "@/lib/tabOrder";
 import { beforeQuit } from "@/lib/beforeQuit";
 import { useActiveCollection, useWorkspace } from "@/stores/workspace";
 import { RunnerView } from "@/components/runner/RunnerView";
@@ -232,13 +233,21 @@ function useLoadEnvs() {
   }, [dir, load]);
 }
 
-/** Restores the saved tabs the first time a collection becomes active. */
+/**
+ * Restores the saved tabs the first time a collection becomes active; in the "all collections"
+ * view, those of every collection, since they share one tab bar (PLAN.md M25).
+ */
 function useRestoreTabs() {
   const collection = useActiveCollection();
+  const shared = useWorkspace((s) => s.settings?.showAllCollections === true);
+  const collections = useWorkspace((s) => s.workspace?.collections);
   const restore = useTabs((s) => s.restore);
   useEffect(() => {
+    // The active one first, so its tabs come first in the bar.
     if (collection?.id) void restore(collection.dir, collection.id);
-  }, [collection?.dir, collection?.id, restore]);
+    if (!shared) return;
+    for (const c of collections ?? []) if (c.id) void restore(c.dir, c.id);
+  }, [collection?.dir, collection?.id, shared, collections, restore]);
 }
 
 /**
@@ -312,6 +321,18 @@ function useFileWatcher() {
 function switchTab(dir: string, pick: (index: number, count: number) => number) {
   const tabs = useTabs.getState();
   const c = tabs.byCollection[dir];
+  if (sharedTabs()) {
+    // One tab bar for all collections: move through all of them (PLAN.md M25).
+    const keys = tabs.order;
+    if (keys.length === 0) return;
+    const index = c?.active ? keys.indexOf(tabKey(dir, c.active)) : -1;
+    const target = keys[pick(Math.max(index, 0), keys.length)];
+    if (target) {
+      const { dir: d, path } = splitTabKey(target);
+      tabs.showTab(d, path);
+    }
+    return;
+  }
   if (!c || c.tabs.length === 0) return;
   const index = c.tabs.findIndex((t) => t.path === c.active);
   const target = c.tabs[pick(Math.max(index, 0), c.tabs.length)];

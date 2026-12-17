@@ -1,0 +1,58 @@
+/**
+ * One tab bar for every collection (PLAN.md M25): in the "all collections" view the tabs of all
+ * collections are shown together, in the order they were opened. Tabs are still stored per
+ * collection; this keeps the order across collections, as keys made of folder and tab path.
+ */
+
+/** The key of tab `path` of collection `dir` (a line break can't be in either). */
+export const tabKey = (dir: string, path: string) => `${dir}\n${path}`;
+
+export function splitTabKey(key: string): { dir: string; path: string } {
+  const at = key.indexOf("\n");
+  return { dir: key.slice(0, at), path: key.slice(at + 1) };
+}
+
+/**
+ * The order after collection `dir`'s tabs changed from `prev` to `next` (tab paths in that
+ * collection's order). Closed tabs leave the order; a tab that takes a closed tab's place in
+ * the collection (a rename, a preview replaced by the next one) takes its place here too; other
+ * new tabs go to the end, like a browser.
+ */
+export function nextTabOrder(
+  order: string[],
+  dir: string,
+  prev: string[],
+  next: string[],
+): string[] {
+  const prevSet = new Set(prev);
+  const nextSet = new Set(next);
+  const result = [...order];
+  next.forEach((path, index) => {
+    if (prevSet.has(path)) return;
+    const replaced = prev[index];
+    const at =
+      replaced !== undefined && !nextSet.has(replaced) ? result.indexOf(tabKey(dir, replaced)) : -1;
+    if (at >= 0) result[at] = tabKey(dir, path);
+    else result.push(tabKey(dir, path));
+  });
+  const prefix = `${dir}\n`;
+  const kept = result.filter(
+    (key) => !key.startsWith(prefix) || nextSet.has(key.slice(prefix.length)),
+  );
+  // Tabs the order doesn't know yet (it only sees changes) are added at the end.
+  for (const path of next) if (!kept.includes(tabKey(dir, path))) kept.push(tabKey(dir, path));
+  return kept;
+}
+
+/**
+ * The tab to show after closing tabs, like a browser: the first remaining tab after the closed
+ * position in `before`, else the last one before it. `null` when no tab is left.
+ */
+export function neighbourAfterClose(before: string[], after: string[], closed: string[]) {
+  const remaining = new Set(after);
+  const first = before.findIndex((key) => closed.includes(key));
+  if (first < 0) return null;
+  const later = before.slice(first).find((key) => remaining.has(key));
+  if (later) return later;
+  return [...before.slice(0, first)].reverse().find((key) => remaining.has(key)) ?? null;
+}

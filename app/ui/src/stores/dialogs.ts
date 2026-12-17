@@ -5,6 +5,12 @@ import type { ImportKind } from "./workspace";
  * App-wide dialogs that can be opened from several places (tree, tabs, editor). They are
  * mounted once in the app shell.
  */
+/** Tabs of one collection, e.g. to close (the "all collections" tab bar can mix several). */
+export interface TabGroup {
+  dir: string;
+  paths: string[];
+}
+
 interface DialogsState {
   /** "Copy as curl" for the request at `path`. */
   curlExport: { dir: string; path: string } | null;
@@ -40,8 +46,8 @@ interface DialogsState {
   cloneOpen: boolean;
   openClone: () => void;
   /** Tabs waiting for the "unsaved changes" question before they close (see closeTabsAsking). */
-  closeTabs: { dir: string; paths: string[] } | null;
-  openCloseTabs: (dir: string, paths: string[]) => void;
+  closeTabs: { groups: TabGroup[] } | null;
+  openCloseTabs: (groups: TabGroup[]) => void;
   /** Bumped after every send, so the history list refreshes. */
   historyVersion: number;
   openCurlExport: (dir: string, path: string) => void;
@@ -62,7 +68,7 @@ export const useDialogs = create<DialogsState>((set) => ({
   openArchiveImport: (dir, parent, file) => set({ archiveImport: { dir, parent, file } }),
   collectionImport: null,
   openCollectionImport: (kind, source) => set({ collectionImport: { kind, source } }),
-  openCloseTabs: (dir, paths) => set({ closeTabs: { dir, paths } }),
+  openCloseTabs: (groups) => set({ closeTabs: { groups } }),
   openAwsProfile: (awsProfile) => set({ awsProfile }),
   openCurlExport: (dir, path) => set({ curlExport: { dir, path } }),
   openCurlImport: (dir, parent) => set({ curlImport: { dir, parent } }),

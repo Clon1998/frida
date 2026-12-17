@@ -78,13 +78,22 @@ test("the sidebar can list all collections, and working in one selects it", asyn
   await billing.getByRole("button", { name: "Billing" }).click();
   const picker = (name: string) => aside.locator("button[aria-haspopup='menu']", { hasText: name });
   await expect(picker("Echo API")).toBeVisible();
-  await billing.getByText("List invoices").click();
+  await billing.getByText("List invoices").dblclick();
   await expect(tab(app, "invoices.yaml")).toBeVisible();
   await expect(picker("Billing")).toBeVisible();
-  // Echo API stays expanded, and its requests open in its own tabs again.
-  await echo.getByText("Health", { exact: true }).click();
-  await expect(tab(app, "health.yaml")).toBeVisible();
+  // One tab bar for all collections (PLAN.md M25): Echo API's request joins Billing's tab,
+  // and each tab names its collection.
+  await echo.getByText("Health", { exact: true }).dblclick();
+  await expect(tab(app, "health.yaml")).toContainText("Echo API");
+  await expect(tab(app, "invoices.yaml")).toContainText("Billing");
+  await expect(picker("Echo API")).toBeVisible();
+  // Clicking a tab selects its collection; closing it shows its neighbour in the bar.
+  await tab(app, "invoices.yaml").click();
+  await expect(picker("Billing")).toBeVisible();
+  await tab(app, "invoices.yaml").getByLabel("Close tab").click();
   await expect(tab(app, "invoices.yaml")).toHaveCount(0);
+  await expect(picker("Echo API")).toBeVisible();
+  await expect(tab(app, "health.yaml")).toHaveAttribute("data-active", "true");
 
   // The view is remembered.
   expect((await backend(app)).settings.showAllCollections).toBe(true);
