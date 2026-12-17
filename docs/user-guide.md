@@ -183,8 +183,8 @@ branch goes to `origin`, or to the only remote.
 folder next to your workspace and adds its collections to the open workspace. From the start screen, a repository
 that holds a whole workspace is opened; one with only collections gets a new workspace you create for them (inside
 the repository, to commit it for the team, or anywhere else).
-**Changes** opens a tab with a side-by-side or unified diff of each file. Frida uses your installed `git`, so
-your SSH keys and credential helpers just work. It never runs destructive commands (reset, force push, clean);
+Clicking a file opens the changes tab with a side-by-side or unified diff; its arrows step through all changed
+files. Frida uses your installed `git`, so your SSH keys and credential helpers just work. It never runs destructive commands (reset, force push, clean);
 merge conflicts are resolved in your usual git tool.
 
 When files change on disk (a `git pull`, another editor), the tree reloads. If a tab with unsaved edits changed

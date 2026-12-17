@@ -7,7 +7,6 @@ import {
   Minus,
   MoreHorizontal,
   Plus,
-  GitCompare,
   RefreshCw,
   Server,
   SquareTerminal,
@@ -150,16 +149,6 @@ function RepoView({ dir, status, busy }: { dir: string; status: Status; busy: st
           )}
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-7"
-            title="Open the changes tab"
-            aria-label="Open changes"
-            onClick={() => openChanges(dir)}
-          >
-            <GitCompare />
-          </Button>
           <Button
             variant="ghost"
             size="icon"

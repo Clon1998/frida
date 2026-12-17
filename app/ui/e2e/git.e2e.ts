@@ -81,7 +81,7 @@ test("in the narrowest sidebar, Remotes stays reachable after adding the first r
   const more = app.getByRole("button", { name: "More git actions" });
   const inSidebar = async () => {
     const aside = await app.locator("aside").boundingBox();
-    for (const name of ["Open changes", "Fetch", "Pull", "Push", "More git actions"]) {
+    for (const name of ["Fetch", "Pull", "Push", "More git actions"]) {
       const box = await app.getByRole("button", { name, exact: true }).boundingBox();
       expect(box && aside && box.x + box.width <= aside.x + aside.width, name).toBe(true);
     }
