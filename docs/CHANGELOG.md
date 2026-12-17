@@ -1,5 +1,37 @@
 # Changelog
 
+## M24: Feedback round 8, git (2026-12-17)
+
+### What was built
+- **Open in Terminal**: in the collection menu, the collection's right-click menu and the Git panel's **⋯** menu.
+  Opens Terminal (macOS), Windows Terminal or PowerShell, or `$TERMINAL` on Linux; another app can be chosen in
+  Settings → Git.
+- **Remotes**: the Git panel lists, adds, edits (name and URL) and removes remotes. Without one it shows **Add
+  remote…**; the first push of a branch goes to `origin`, or to the only remote.
+- **Clone from git…** on the start screen and in the workspace menu: clones into a new folder, then opens the
+  repository's workspace, adds its collections to the open workspace, or creates a workspace for them.
+- **Values only on this machine**: any plain environment variable can get a local value (laptop icon in the
+  environment editor). It lives in `env-overrides.json` in the app data folder; the environment file keeps the
+  shared value, so personal values never show up as a git diff.
+
+### Rust things worth understanding in this milestone
+1. **A closure parameter for read-modify-write** (`crates/frida-core/src/local_state.rs`, `update_overrides`). The
+   helper loads `env-overrides.json`, hands one scope's map to `change: impl FnOnce(&mut BTreeMap<..>)`, and writes
+   the file only if something changed. Callers pass the small part that differs (`|envs| envs.remove(old)`), like
+   passing a `Consumer<Map<..>>` in Java. `FnOnce` says the closure is called at most once, so it may move values
+   it captured.
+2. **Pure decision, thin side effect** (`crates/frida-core/src/terminal.rs`). `terminal_commands(os, ...)` only
+   builds the list of programs to try and takes the OS as a parameter, so the macOS, Windows and Linux choices are
+   all tested on any machine. `Os::current()` uses `cfg!(...)`, which is decided at compile time like `#[cfg]` but
+   reads as a plain `bool`. Only `open_terminal` starts processes.
+3. **Waiting for a child on a thread** (same file, `start`). A `std::process::Child` that is never waited for
+   stays behind as a zombie process on Unix until Frida exits. `std::thread::spawn(move || child.wait())` moves the
+   child into a thread that reaps it whenever the terminal closes, without blocking the command.
+4. **`bool::then` and `let` chains** (`crates/frida-git/src/lib.rs`, `repo_name` and `check_url`).
+   `valid.then(|| name.to_string())` is `Some(..)` only when `valid` is true, which replaces an
+   `if valid { Some(..) } else { None }`. `if let Some((transport, _)) = url.split_once("::") && !transport.is_empty()`
+   matches and checks in one `if` (Rust 2024), where Java would need a nested `if`.
+
 ## M23: Feedback round 7, drag and drop, unsaved edits, tabs (2026-12-16, released as 0.8.0)
 
 ### What was built

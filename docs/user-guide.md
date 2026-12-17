@@ -96,6 +96,11 @@ environment button in the breadcrumb bar (or **Cmd/Ctrl+E**); the selection is p
 opens as a tab: add variables, mark them as secret, give an environment a color (prod in red helps), reorder,
 duplicate, copy or move environments between the workspace and collections.
 
+**Only on this machine**: the laptop icon next to a value keeps your own value (a username, a local port) out of the
+file. The row is marked *local*, the file keeps its shared value, so git shows no change, and sending, the runner
+and the inspector use yours. Click the icon again to use the file's value. A value you already typed moves into the
+local value and the file goes back to its saved value. `frida-run` ignores local values; pass `--var` instead.
+
 ### Secrets
 
 Mark a variable as **secret** and its value goes to the operating system's keychain (macOS Keychain, Windows
@@ -167,7 +172,14 @@ with it. **Import OpenAPI…** also takes a URL to download the spec from (throu
 ## Git
 
 The **Git** tab of the sidebar shows the branch, ahead/behind counts and changed files of the collection's
-repository. You can stage and unstage files, commit, push, pull (fast-forward only) and switch branches.
+repository. You can stage and unstage files, commit, push, pull (fast-forward only) and switch branches. The
+**⋯** menu has **Remotes…** (add, edit, remove; a repository without a remote shows **Add remote…**) and **Open in
+Terminal**, which opens your terminal in the collection folder (also in the collection menu). The first push of a
+branch goes to `origin`, or to the only remote.
+
+**Clone from git…** (start screen and workspace menu) clones a repository into a new folder next to your
+workspace. A workspace in it is opened; its collections are added to the open workspace, or, from the start screen,
+to a new workspace you create for them (inside the repository, to commit it for the team, or anywhere else).
 **Changes** opens a tab with a side-by-side or unified diff of each file. Frida uses your installed `git`, so
 your SSH keys and credential helpers just work. It never runs destructive commands (reset, force push, clean);
 merge conflicts are resolved in your usual git tool.
@@ -227,7 +239,7 @@ On macOS, Ctrl+E and Ctrl+K keep their usual text-editing meaning.
 ## Settings
 
 The gear in the sidebar footer (or **Mod+,**) opens per-machine settings: theme, accent color, UI and editor size,
-the git program, AWS config files and cache time, the history size and updates. Changes apply immediately.
+the git program and terminal app, AWS config files and cache time, the history size and updates. Changes apply immediately.
 
 ## Updates
 

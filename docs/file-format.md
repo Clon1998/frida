@@ -126,6 +126,7 @@ Frida keeps machine-specific and sensitive data out of the repo, in its app data
 | Secret values | OS keychain (or `secrets.enc` when no keychain exists) |
 | Recent and pinned workspaces, active global environment, preferences (including the proxy, without its password), AWS account alias → profile | `settings.json` |
 | Open tabs, active environment, AWS profile per environment, expanded tree nodes, "Don't use the proxy" | `state/<collection id>.json` |
+| Environment values "only on this machine" (plain variables, never secrets) | `env-overrides.json` |
 | The proxy password | OS keychain |
 | Request history (secrets masked) | `history.sqlite` |
 | Logs (rotated daily, 7 kept) | `logs/` |

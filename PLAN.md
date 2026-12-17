@@ -899,26 +899,27 @@ the tab shortcuts). Manually: "Quit Frida" in `pnpm tauri dev` saves and quits.
 *Status 2026-12-16: done.*
 
 ### M24: Feedback round 8 (git)
-- [ ] "Open in Terminal" in the collection menu (picker and section header) and in the Git panel: opens a terminal
-  in the collection folder. The terminal app is a preference (Settings → General); the default is Terminal on
+- [x] "Open in Terminal" in the collection menu (picker and section header) and in the Git panel: opens a terminal
+  in the collection folder. The terminal app is a preference (Settings → Git); the default is Terminal on
   macOS, Windows Terminal (else PowerShell) on Windows, `$TERMINAL` / `x-terminal-emulator` on Linux.
-- [ ] Remotes in the Git panel: list, add, edit (name and URL) and remove (with a confirmation). Push without an
+- [x] Remotes in the Git panel: list, add, edit (name and URL) and remove (with a confirmation). Push without an
   upstream uses `origin`, else the only remote, and says "Add a remote first" when there is none.
-- [ ] "Clone from git…" on the start screen and in the workspace menu: URL + parent folder, cloned into
+- [x] "Clone from git…" on the start screen and in the workspace menu: URL + parent folder, cloned into
   `<parent>/<repo name>`. A `frida-workspace.yaml` at the root opens as the workspace; collections
   (`collection.yaml` at the root or one or two levels down) are added to the open workspace, or, from the start
   screen, to a new workspace the user creates for them. Anything else is an error that names what was looked for.
   Credentials come from the user's SSH agent / credential helper (no prompts); an auth failure says so.
-- [ ] Local environment overrides: any non-secret variable can get a value "only on this machine". It is kept in
+- [x] Local environment overrides: any non-secret variable can get a value "only on this machine". It is kept in
   local state (§4.6), the YAML keeps the shared value, so personal values never show up as a git diff. The editor
   marks overridden rows and shows the shared value; sending, the runner and the inspector use the override.
 
 **Acceptance:** `crates/frida-git/tests/repo.rs` (remotes: add, rename, set-url, remove; push picks the remote;
 clone from a local bare repo, refused URLs), `crates/frida-core` tests (terminal command per OS and preference,
 detecting workspace/collections in a cloned folder, overrides: applied, renamed/deleted with the environment,
-ignored for secrets), Vitest (env editor: override a row, save writes the file unchanged), Playwright (clone dialog
-→ workspace opened; remotes dialog; override in the env editor). Manually: Open in Terminal on macOS, clone a
-private repo over SSH.
+ignored for secrets), Vitest `GitPanel.test.tsx` (no remote → "Add remote…"), Playwright `e2e/git.e2e.ts` (clone
+dialog → workspace opened; remotes dialog; Open in Terminal) and `e2e/envs.e2e.ts` (a local value leaves the file
+unchanged). Manually: Open in Terminal on macOS, clone a private repo over SSH.
+*Status 2026-12-17: built; the manual checks are open.*
 
 ### Later (backlog, not scheduled)
 - Declarative assertions (Bruno `assert` style).

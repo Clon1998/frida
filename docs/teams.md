@@ -26,9 +26,12 @@ Give production a color (red, say), so it is obvious when it's active.
 Which environment is active is stored per machine, not in the files, so switching never shows up as a change in
 git.
 
-Personal values (your own test user, a local port) belong in a **global environment** of your own workspace, or in
-a local-only environment you don't commit. Collection environments win over global ones, see
-[where a value comes from](user-guide.md#where-a-value-comes-from).
+Personal values (your own test user, a local port, your own tenant) don't belong in the shared file. In the
+environment editor, click the laptop icon next to a value to keep it **only on this machine**: the file (and git)
+keeps the shared value, which works as a template for everyone, and Frida uses yours. No diff, no branch per person.
+Values you need everywhere can also go into a **global environment** of your own workspace; collection environments
+win over global ones, see [where a value comes from](user-guide.md#where-a-value-comes-from). Anything sensitive is
+a [secret](#secrets) instead.
 
 ## Secrets
 
@@ -61,8 +64,9 @@ alias that each person maps to a profile once. Details: [Secrets](user-guide.md#
 Requests are one file each, written in a stable order, so a pull request shows exactly what changed: a new header,
 a changed URL, an edited test. Renaming a request renames its file; reordering only changes `seq`.
 
-In the app, the **Git** tab shows the changed files with a side-by-side diff, and can stage, commit, push, pull
-and switch branches. Merge conflicts are resolved in your usual git tool; the files are plain YAML, so that is
+In the app, the **Git** tab shows the changed files with a side-by-side diff, and can stage, commit, push, pull,
+switch branches and manage remotes. New teammates start with **Clone from git…** on the start screen: it clones the
+repository and opens its workspace (or adds its collections). Merge conflicts are resolved in your usual git tool; the files are plain YAML, so that is
 rarely hard.
 
 ## Running on CI
