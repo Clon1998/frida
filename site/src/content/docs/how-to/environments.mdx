@@ -1,0 +1,126 @@
+---
+title: Environments, secrets and local values
+description: Share environments through git without sharing secrets or personal values, and without your own values showing up as a diff.
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+import Screenshot from "../../../components/Screenshot.astro";
+
+Environments are committed with the collection, so everyone gets the same base URLs and client
+ids. Two kinds of values don't belong in that shared file, though: **secrets** and **your own
+values**. Frida keeps both on your machine, so the file stays the same for everyone and
+`git status` stays clean.
+
+## What goes where
+
+| Value | Example | Where it lives | Shared? |
+|---|---|---|---|
+| Shared setting | `baseUrl`, `tenantId`, OAuth2 client id | The environment file | Yes, through git |
+| Secret | client secret, API key, password | Your OS keychain, or AWS | Only the name and `secret: true` |
+| Your own value | your test user, a local port | *Only on this machine* (local value) | No, the file keeps the shared value |
+| One-off value | a value for this session | A script (`fri.setVar`) | No, gone on restart |
+
+## Global and collection environments
+
+Each collection has its own environments (`environments/*.yaml` in the collection folder), and
+your workspace has **global** environments for values all collections share. Pick the active ones
+with the environment button in the top right (<kbd>Cmd/Ctrl</kbd>+<kbd>E</kbd>). Which one is
+active is stored per machine, so switching never shows up in git.
+
+When both define a name, the collection environment wins. A value can also build on the global
+one: `baseUrl: {{baseUrl}}/v1` in the collection environment extends the global `baseUrl`. The
+full order of all six layers is in the
+[user guide](../../guides/user-guide/#where-a-value-comes-from).
+
+## Secrets
+
+Mark sensitive variables as secrets on the **Secrets** tab of the environment editor. The file
+then contains only the name:
+
+```yaml title="environments/dev.yaml"
+variables:
+  - name: baseUrl
+    value: https://orders.dev.example.com
+  - name: clientSecret
+    secret: true
+```
+
+Each person enters the value once; it goes to the macOS Keychain, Windows Credential Manager or
+Linux Secret Service. Teammates who pull the file see the secret as *unset* until they fill it
+in. A secret can also come straight from **AWS**: a Secrets Manager secret, a Cognito app client
+secret or an API Gateway key (choose it as the source). Secret values are masked in the console,
+history and curl exports.
+
+## Values only on this machine
+
+Some values differ per person but aren't secret: your test user, the port your local service
+runs on, your own tenant. Editing them in the shared file would show up as a change in git for
+everyone. Instead, keep them **only on this machine**:
+
+<Steps>
+
+1. Open the environment editor and find the variable on the **Variables** tab.
+
+2. Click the laptop icon at the end of its row. The row is marked **local**.
+
+3. Type your value and **Save**. Frida uses your value; the file keeps the shared one.
+
+</Steps>
+
+<Screenshot name="env-local" alt="The environment editor: baseUrl and username are marked local, apiVersion uses the value from the file." />
+
+How it behaves:
+
+- **The file doesn't change**, so git shows nothing. Hover the *local* badge to see the value in
+  the file.
+- **Sending, the collection runner and the variables inspector** all use your value.
+- **Already typed into the shared value?** Clicking the laptop icon moves what you typed into your
+  local value and puts the file's saved value back.
+- **A new variable** marked local goes into the file with an empty value: a template that tells
+  teammates to fill in their own.
+- **Click the icon again** to drop your value and use the file's again.
+- Local values follow the environment when you rename, duplicate or move it.
+- They are stored in Frida's app data folder (`env-overrides.json`), never in the repository.
+  Secrets can't be local values; they are already per person.
+
+<Aside type="tip" title="The template pattern">
+  Commit the variables everyone needs, with shared values where they exist and empty values where
+  each person needs their own (`username: ""`). Everyone marks their own ones as local once. New
+  teammates see exactly what to fill in, and nobody's personal values end up in a commit.
+</Aside>
+
+## Recipes
+
+**Your own test user.** Add `username` with an empty value to the shared environment, commit it,
+then mark it local and type your user. Do the same for the password, but as a **secret**.
+
+**Your service on a different port.** The `local` environment says
+`baseUrl: http://localhost:8080`, but yours runs on 9090: mark `baseUrl` as local with
+`http://localhost:9090`. Teammates keep 8080.
+
+**Pointing the shared `dev` environment at your own deployment.** Mark `baseUrl` in `dev` as local
+for the time you need it, then click the icon again to go back. Nothing to revert in git.
+
+**A token was typed into a plain variable.** Move it to the **Secrets** tab (delete the plain
+variable, add a secret with the same name and paste the value). If it was already committed,
+treat it as leaked and rotate it: the old value stays in the git history.
+
+**Values you need in every collection**, such as your own user across several APIs: put them in a
+global environment of your workspace. Collection environments still win for names they define.
+
+## On CI
+
+`frida-run` runs without the app, so it has no keychain and no local values. Pass what differs:
+
+```sh
+frida-run collections/orders-api --env ci --var baseUrl=http://localhost:8080
+```
+
+Secrets come from environment variables named `FRIDA_SECRET_<name>` or from AWS. See
+[frida-run](../../guides/cli/) for every option.
+
+## Related
+
+- [Working with git](../git/): cloning, remotes and the daily commit loop.
+- [Using Frida in a team](../../guides/teams/): rolling Frida out across a team.
+- [Security & privacy](../../security/): what Frida stores, and where.

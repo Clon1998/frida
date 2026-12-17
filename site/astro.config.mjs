@@ -46,6 +46,8 @@ export default defineConfig({
           label: "Guides",
           items: [
             doc("guides/user-guide"),
+            { label: "Working with git", slug: "how-to/git" },
+            { label: "Environments & local values", slug: "how-to/environments" },
             doc("guides/teams"),
             doc("guides/scripting"),
             doc("guides/cli"),

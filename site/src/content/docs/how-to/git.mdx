@@ -1,0 +1,164 @@
+---
+title: Working with git
+description: Where collections live, cloning them, remotes, the daily commit loop, branches, and what to do when git says no.
+---
+
+import { Aside, FileTree, Steps } from "@astrojs/starlight/components";
+import Screenshot from "../../../components/Screenshot.astro";
+
+Frida has no sync server: **git is how a team shares requests**. A collection is a folder of YAML
+files, one per request, and Frida shows that folder's git state in the **Git** tab of the sidebar.
+It runs your installed `git`, so your SSH keys, credential helpers and config work as they do in
+the terminal.
+
+## Where collections live
+
+Git works **per collection**. Frida finds the repository by walking up from the collection folder,
+so each collection can be in a different repository, and one repository can hold several
+collections. Two setups work well:
+
+<FileTree>
+- orders-service/ the API's own repository
+  - src/
+  - collections/
+    - orders-api/ **a collection next to the code it tests**
+      - collection.yaml
+      - environments/
+      - get-order.yaml
+- api-collections/ or one shared repository
+  - payments/ **several collections**
+  - billing/
+</FileTree>
+
+- **Next to the API** (recommended): an API change and its requests go into the same pull request,
+  and CI can run them against the build.
+- **One shared repository**: when the requests span several services, or the API repositories
+  belong to other teams.
+
+Your **workspace** (`frida-workspace.yaml`) is just your personal list of collection paths plus
+global environments. It doesn't have to be in git; commit it only if your team wants one shared
+list.
+
+## Get a collection from git
+
+<Steps>
+
+1. Open the collection menu (the collection name at the top of the sidebar) and choose
+   **Add collection → Clone from git…**. On the start screen, the button is **Clone from git…**.
+
+2. Paste the repository URL and pick the folder to clone into. Frida shows the new folder's path
+   before cloning.
+
+3. Frida clones the repository and adds every collection it finds (a `collection.yaml` at the top,
+   or one or two folders down) to your workspace. From the start screen, a repository that
+   contains a whole workspace is opened directly; one with only collections gets a new workspace
+   you create for it.
+
+</Steps>
+
+<Screenshot name="clone" alt="The Clone from git dialog with a repository URL and the folder to clone into." />
+
+<Aside type="caution" title="Credentials">
+  Frida can't show a password prompt. SSH URLs (`git@github.com:team/repo.git`) work with your SSH
+  agent. For private HTTPS URLs, set up a credential helper first, for example
+  `gh auth setup-git` for GitHub or Git Credential Manager on Windows. If cloning fails with an
+  authentication error, try the same URL with `git clone` in a terminal.
+</Aside>
+
+Already have a clone? **Add collection → Existing folder…** adds a collection from anywhere on
+disk.
+
+## Remotes
+
+A remote is where **Fetch**, **Pull** and **Push** go. Open them with **⋯ → Remotes…** in the Git
+panel. A repository without a remote shows **Add remote…** in the panel header instead.
+
+<Screenshot name="remotes" alt="The Remotes dialog listing origin and upstream, with a form to add another remote." />
+
+- **Add** a remote with a name (`origin` for the first one) and a URL.
+- **Edit** changes its name or URL, for example after the repository moved.
+- **Remove** deletes only the connection. Your commits and local branches stay; you can add the
+  remote again.
+
+The first **Push** of a new branch goes to `origin` (or to the only remote, whatever its name) and
+sets it as the branch's upstream, so later pushes and pulls know where to go.
+
+## The daily loop
+
+<Steps>
+
+1. **Edit and save** requests as usual (<kbd>Cmd/Ctrl</kbd>+<kbd>S</kbd>). Every saved request is
+   one changed file.
+
+2. **Review.** The Git tab lists changed files, grouped into staged and unstaged. Click a file to
+   open the changes tab with a side-by-side or unified diff; its arrows step through all changed
+   files.
+
+3. **Stage** single files with **+**, or **Stage all**.
+
+4. **Commit** with a message (<kbd>Cmd/Ctrl</kbd>+<kbd>Enter</kbd> in the message field).
+
+5. **Push** (↑). **Fetch** (⟳) updates the ↑/↓ counts next to the branch; **Pull** (↓) brings in
+   your colleagues' commits.
+
+</Steps>
+
+<Screenshot name="git" alt="The Git panel with one changed request and its side-by-side diff." />
+
+Because every request is its own file and Frida writes the YAML in a stable order, diffs stay small:
+a changed URL is one line, reordering requests only changes `seq`. Review them in pull requests like
+any other code.
+
+## Branches
+
+The branch menu (the branch name in the Git panel) switches branches and creates new ones. Remote
+branches without a local copy are listed too; choosing one creates a local branch that tracks it.
+
+Switching is blocked while tracked files have uncommitted changes, so nothing is lost or carried
+over by surprise: commit first, then switch.
+
+## When git says no
+
+Frida only runs safe git commands. It never resets, force-pushes or cleans, so it can't lose your
+work, but it also leaves the tricky cases to you:
+
+- **Pull refuses** because your branch and the remote diverged (Frida pulls fast-forward only).
+- **Merge conflicts** after a pull or merge you ran elsewhere.
+- **Rebases, stashes, cherry-picks** and anything else outside the daily loop.
+
+For these, use **⋯ → Open in Terminal** in the Git panel (also in the collection menu). It opens
+your terminal in the collection folder. The files are plain YAML, so conflicts are usually easy to
+resolve in your editor or git tool. Settings → Git chooses the terminal app (iTerm, Ghostty, Warp…)
+and the git program.
+
+## When files change on disk
+
+After a `git pull`, a branch switch or an edit in another editor, Frida reloads the tree and every
+open tab without unsaved edits. A tab with unsaved edits shows a banner instead: keep your version
+or load the one from disk. Unsaved edits also survive closing Frida; they are kept on your machine,
+never in the repository.
+
+## Several repositories at once
+
+With **Show all collections** (the button next to the collection picker), the sidebar lists every
+collection of your workspace, wherever its repository is. All of them share **one tab bar**: tabs
+stay open side by side, and clicking one selects its collection, so the environment, History and
+Git panel follow the tab you look at.
+
+<Screenshot name="all-collections" alt="The sidebar with two collections, Echo API and Billing, and their requests open side by side in one tab bar." />
+
+## What never ends up in git
+
+- **Secret values.** Files only say `secret: true`; values are in your OS keychain or come from AWS.
+- **Your own environment values** marked *only on this machine*, see
+  [Environments, secrets and local values](../environments/).
+- **Your open tabs, history, active environment and settings.** They live in Frida's app data
+  folder.
+
+So a collection needs no special `.gitignore`. Check `git status` before your first push anyway,
+in case someone typed a token into a plain variable.
+
+## Related
+
+- [Using Frida in a team](../../guides/teams/): rolling Frida out, reviews and CI.
+- [File format](../../guides/file-format/): what the YAML files contain.

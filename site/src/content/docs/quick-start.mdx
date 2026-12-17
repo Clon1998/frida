@@ -40,9 +40,10 @@ a git repository.
 1. **Create a workspace.** Start Frida and choose **New workspace…**. A workspace is a folder
    that groups collections and holds global environments.
 
-2. **Add a collection.** **New collection…** creates one inside the workspace.
-   **Add existing collection…** picks a folder anywhere, for example in your API's repository.
-   You can also import one from OpenAPI, Bruno or a Frida archive.
+2. **Add a collection.** In the collection menu, **Add collection → New collection…** creates one
+   inside the workspace. **Existing folder…** picks a folder anywhere, for example in your API's
+   repository, and **Clone from git…** clones a repository first. **Import** brings one in from
+   OpenAPI, Bruno or a Frida archive.
 
 3. **Add a request.** Use the **+** in the sidebar, type a URL such as
    `https://httpbin.org/get` and press <kbd>Cmd/Ctrl</kbd>+<kbd>Enter</kbd> to send it.
@@ -70,7 +71,8 @@ a git repository.
 <Aside type="tip" title="Secrets">
   Mark a variable as **secret** and its value goes into your OS keychain instead of the
   environment file; git only sees `secret: true`. Each colleague enters the value once on their
-  machine, or reads it from AWS Secrets Manager.
+  machine, or reads it from AWS Secrets Manager. Personal values that aren't secret (your test
+  user, a local port) can be kept [only on this machine](../how-to/environments/#values-only-on-this-machine).
 </Aside>
 
 ## Try the sample workspace
@@ -103,6 +105,8 @@ GitHub Actions:
 ## Next steps
 
 - [User guide](../guides/user-guide/): variables, secrets, auth, the runner, import and export, git and shortcuts.
+- [Working with git](../how-to/git/): cloning, remotes, the commit loop and branches.
+- [Environments & local values](../how-to/environments/): secrets and personal values without git diffs.
 - [Scripting & tests](../guides/scripting/): the `fri`, `req`, `res` and `expect` API.
 - [frida-run](../guides/cli/): every option, secrets on CI, JUnit output and exit codes.
 - [File format](../guides/file-format/): what the YAML files contain and what stays on your machine.

@@ -116,6 +116,80 @@ test("git diff", async ({ app }) => {
   await shoot(app, "git");
 });
 
+test("environment values only on this machine", async ({ app }) => {
+  await openWorkspace(app);
+  await useEnvironment(app, "local");
+  await app.getByTitle("Environments", { exact: true }).click();
+  await app.getByRole("menuitem", { name: /Configure collection environments/ }).click();
+  const main = app.getByRole("main");
+  const add = app.getByPlaceholder("Add variable");
+  for (const [name, value] of [
+    ["apiVersion", "v2"],
+    ["username", ""],
+  ]) {
+    await add.click();
+    await app.keyboard.type(name);
+    await app.keyboard.press("Tab");
+    await app.keyboard.type(value);
+  }
+  // baseUrl and username: the file keeps the shared value, this machine uses its own.
+  await main.getByPlaceholder("value").first().fill("http://localhost:9090");
+  await main.getByRole("button", { name: "Only on this machine" }).first().click();
+  await main.getByRole("button", { name: "Only on this machine" }).nth(2).click();
+  await main.getByLabel("username on this machine").fill("patrick");
+  await main.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(app.getByText('Saved "local"')).toBeVisible();
+  await expect(app.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 10_000 });
+  await shoot(app, "env-local");
+});
+
+test("remotes", async ({ app }) => {
+  await openWorkspace(app);
+  await openRequest(app, "Health");
+  await app.getByRole("tab", { name: "Git" }).click();
+  await app.getByRole("button", { name: "More git actions" }).click();
+  await app.getByRole("menuitem", { name: "Remotes…" }).click();
+  const dialog = app.getByRole("dialog");
+  await dialog.getByLabel("Remote name").fill("upstream");
+  await dialog.getByLabel("Remote URL").fill("git@github.com:acme/shop-api.git");
+  await dialog.getByRole("button", { name: "Add remote" }).click();
+  await expect(dialog.getByText("git@github.com:acme/shop-api.git")).toBeVisible();
+  await expect(app.getByText("Remote added")).toBeVisible();
+  await expect(app.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 10_000 });
+  await shoot(app, "remotes");
+});
+
+test("clone from git", async ({ app }) => {
+  await openWorkspace(app);
+  await app.locator("aside").getByRole("button", { name: "Echo API" }).click();
+  await app.getByRole("menuitem", { name: "Add collection" }).click();
+  await app.getByRole("menuitem", { name: "Clone from git…" }).click();
+  const dialog = app.getByRole("dialog");
+  await dialog.getByLabel("Repository URL").fill("git@github.com:acme/payments-api.git");
+  await dialog.getByLabel("Clone into").fill("~/code");
+  await expect(dialog.getByText("~/code/payments-api")).toBeVisible();
+  // No selected text in the picture.
+  await dialog.getByLabel("Clone into").press("End");
+  await shoot(app, "clone");
+});
+
+test("all collections with one tab bar", async ({ app }) => {
+  await openWorkspace(app);
+  await useEnvironment(app, "local");
+  const aside = app.locator("aside");
+  await aside.getByRole("button", { name: "Show all collections" }).click();
+  const billing = aside.getByRole("region", { name: "Billing" });
+  await billing.getByRole("button", { name: "Billing" }).click();
+  await billing.getByText("List invoices").dblclick();
+  await aside
+    .getByRole("region", { name: "Echo API" })
+    .getByText("Health", { exact: true })
+    .dblclick();
+  await app.getByRole("button", { name: "Send" }).click();
+  await expect(app.getByText("200 OK")).toBeVisible();
+  await shoot(app, "all-collections");
+});
+
 /**
  * The picture link previews show (Slack, LinkedIn, X…): 1200×630, the logo and claim next to a
  * crop of the app in dark mode.

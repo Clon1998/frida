@@ -33,6 +33,9 @@ Values you need everywhere can also go into a **global environment** of your own
 win over global ones, see [where a value comes from](user-guide.md#where-a-value-comes-from). Anything sensitive is
 a [secret](#secrets) instead.
 
+Step by step, with screenshots:
+[Environments, secrets and local values](https://clon1998.github.io/frida/how-to/environments/).
+
 ## Secrets
 
 Mark sensitive variables as **secret**. The file then contains only the name and `secret: true`:
@@ -65,9 +68,10 @@ Requests are one file each, written in a stable order, so a pull request shows e
 a changed URL, an edited test. Renaming a request renames its file; reordering only changes `seq`.
 
 In the app, the **Git** tab shows the changed files with a side-by-side diff, and can stage, commit, push, pull,
-switch branches and manage remotes. New teammates start with **Clone from git…** (start screen, or **Add collection** in the
-collection menu): it clones the repository and adds its collections (or opens its workspace). Merge conflicts are resolved in your usual git tool; the files are plain YAML, so that is
-rarely hard.
+switch branches and manage remotes. New teammates start with **Clone from git…** (start screen, or **Add
+collection** in the collection menu): it clones the repository and adds its collections (or opens its workspace).
+Merge conflicts are resolved in your usual git tool; the files are plain YAML, so that is rarely hard. Step by step,
+with screenshots: [Working with git](https://clon1998.github.io/frida/how-to/git/).
 
 ## Running on CI
 
