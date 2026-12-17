@@ -61,6 +61,21 @@ variables:
       jsonKey: password
 ```
 
+## Shared, or only on your machine
+
+At the top of the dialog, **Saved** decides where the source itself goes:
+
+- **Shared with the team, in the environment file.** Everyone reads the same value with their own
+  profile. Use it when there is one value for the whole team, such as the single API key a third
+  party gave you.
+- **Only on this machine.** The source is kept in Frida's app data folder, and the file doesn't
+  change. Use it when each developer has their own value: their own API key, their own Cognito app
+  client. The row is marked **local**; **Remove my source** in the dialog goes back to the file's.
+
+The two combine. The file can hold a shared source as the default, or just `secret: true`; each
+developer who needs something else sets their own source, and the others keep the file's (or
+enter their value in the keychain). `frida-run` on CI only uses what is in the file.
+
 ## Which profile reads a value
 
 Frida decides per value, in this order:

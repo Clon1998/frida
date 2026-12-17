@@ -10,6 +10,9 @@
   **Test** reads the source once and lists the JSON fields to pick from (never the values).
 - **A profile per value**, on your machine only (`aws-secret-profiles.json`). It wins over the account alias and
   the environment's profile, and follows the environment when it is renamed, copied or deleted.
+- **A source per developer**: an AWS source is either shared through the file or kept only on your machine
+  (`aws-secret-sources.json`), e.g. for each developer's own API key or Cognito client. The file keeps its own
+  source, or none, for everyone else; `frida-run` uses only the file.
 
 ### Rust things worth understanding in this milestone
 1. **`splitn` for formats with a fixed number of parts** (`crates/frida-secrets/src/aws.rs`, `parse_arn`). An ARN
@@ -19,10 +22,12 @@
    Option<String>)` hands back the target and the ARN's region together; the caller destructures it with
    `let (target, region) = ...`. Fine for two closely related values used right away; a struct is better once
    the values travel further.
-3. **One private enum for files of the same shape** (`crates/frida-core/src/local_state.rs`, `EnvFile`). Local
-   values and per-value profiles are both "scope → environment → name → text", so one set of private helpers
-   takes `EnvFile` and `EnvFile::ALL` lets rename, copy and delete handle both in a loop. A Java enum with a
-   `fileName()` method does the same.
+3. **Generic helpers with a bundling trait** (`crates/frida-core/src/local_state.rs`, `EnvEntry`). Local values,
+   per-value profiles and per-value sources are all "scope → environment → name → entry"; only the entry type
+   differs (`String` or `SecretSource`). The private helpers are generic over `T: EnvEntry`, a trait with no
+   methods that just requires `Serialize + DeserializeOwned + Clone + PartialEq`, with a blanket
+   `impl<T: ...> EnvEntry for T {}`. Like a Java interface that only extends others, but every matching type gets
+   it automatically. `rename_in::<SecretSource>(...)` names the type where Rust can't infer it.
 
 ## M25: One tab bar for all collections (2026-12-17, released as 0.9.0)
 

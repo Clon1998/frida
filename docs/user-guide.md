@@ -122,7 +122,9 @@ the details and can **Test** them:
 - **API Gateway key**: an API key id or ARN; Frida reads the key's value, e.g. for an `x-api-key` header.
 
 An ARN also gives the region. Each value can have its own AWS profile on your machine (**Profile on this machine**
-in the dialog), which wins over the account alias and the environment's profile.
+in the dialog), which wins over the account alias and the environment's profile. The source itself is **shared**
+through the file, or kept **only on this machine** when each developer has their own key or app client; the file
+then keeps its own source (or none) for everyone else.
 
 Frida asks which AWS profile to use for an environment the first time it needs one; the choice stays on your
 machine, because profile names differ between people. A secret can instead name an **account alias** (e.g.

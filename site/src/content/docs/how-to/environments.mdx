@@ -105,6 +105,11 @@ for the time you need it, then click the icon again to go back. Nothing to rever
 variable, add a secret with the same name and paste the value). If it was already committed,
 treat it as leaked and rotate it: the old value stays in the git history.
 
+**Each developer has their own API key in AWS.** Commit the secret with no source (`apiKey`,
+`secret: true`). Each developer opens it, picks *AWS · API Gateway key* (or Secrets Manager,
+Cognito) and chooses **Only on this machine** with their own key. Nobody's key, and nobody's key
+id, ends up in git. See [Secrets from AWS](../aws/#shared-or-only-on-your-machine).
+
 **Values you need in every collection**, such as your own user across several APIs: put them in a
 global environment of your workspace. Collection environments still win for names they define.
 

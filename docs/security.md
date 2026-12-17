@@ -17,7 +17,7 @@ tool before a team may use it. To report a vulnerability, see [SECURITY.md](../S
 |---|---|---|
 | Requests, folders, collections, environments (without secret values) | YAML files in your workspace and collection folders | Yes, that's the point |
 | Secret values | The OS keychain: macOS Keychain, Windows Credential Manager, Linux Secret Service | No |
-| Settings, open tabs, history, logs, values "only on this machine" | The app data folder (below) | No |
+| Settings, open tabs, history, logs, values and AWS sources "only on this machine" | The app data folder (below) | No |
 | OAuth2 tokens, AWS secret values | Memory only (AWS values for 15 minutes by default) | No |
 
 The app data folder is `~/Library/Application Support/io.github.clon1998.frida/` on macOS,

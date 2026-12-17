@@ -62,6 +62,11 @@ Frida reads the value with each person's own AWS profile and their own permissio
 people, so they aren't in the file: Frida asks once per environment. Secrets in another AWS account use an account
 alias that each person maps to a profile once. Details: [Secrets](user-guide.md#secrets).
 
+When each developer has their own value in AWS (their own API key, their own Cognito app client), commit just the
+name and `secret: true`, and let everyone choose **Only on this machine** for their AWS source. When the team shares
+one value, such as the only API key a third party handed out, commit the source as above. Step by step:
+[Secrets from AWS](https://clon1998.github.io/frida/how-to/aws/).
+
 ## Reviewing changes
 
 Requests are one file each, written in a stable order, so a pull request shows exactly what changed: a new header,
