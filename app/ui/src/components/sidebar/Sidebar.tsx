@@ -16,6 +16,7 @@ import {
   Library,
   Plus,
   Settings,
+  SquareTerminal,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -30,7 +31,7 @@ import {
 import { ConfirmDialog } from "@/components/workspace/ConfirmDialog";
 import { NameDialog } from "@/components/workspace/NameDialog";
 import { collectionMoveIndex, dropPosition } from "@/lib/tree";
-import { exportArchive } from "@/stores/actions";
+import { exportArchive, openTerminal } from "@/stores/actions";
 import { useDialogs } from "@/stores/dialogs";
 import { useTabs } from "@/stores/tabs";
 import { useActiveCollection, useWorkspace } from "@/stores/workspace";
@@ -138,6 +139,11 @@ export function Sidebar() {
             {active && (
               <DropdownMenuItem onSelect={() => void openTab(active.dir, "")}>
                 <Settings /> Collection settings…
+              </DropdownMenuItem>
+            )}
+            {active && (
+              <DropdownMenuItem onSelect={() => void openTerminal(active.dir)}>
+                <SquareTerminal /> Open in Terminal
               </DropdownMenuItem>
             )}
             {active && (

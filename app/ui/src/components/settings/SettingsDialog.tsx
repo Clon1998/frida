@@ -34,6 +34,7 @@ import { useUi } from "@/stores/ui";
 import { useUpdate } from "@/stores/update";
 import { useAwsProfiles } from "@/components/env/useAwsProfiles";
 import { useWorkspace } from "@/stores/workspace";
+import { isMac } from "@/lib/shortcuts";
 import { cn } from "cn";
 
 type Section = "appearance" | "network" | "git" | "aws" | "history" | "updates";
@@ -197,6 +198,21 @@ export function SettingsDialog() {
                   />
                   <GitCheck path={prefs.gitPath} />
                 </Row>
+                <Row
+                  label="Terminal"
+                  hint={
+                    isMac()
+                      ? "The app “Open in Terminal” uses, e.g. iTerm, Ghostty or Warp. Empty: Terminal."
+                      : "The program “Open in Terminal” starts in the collection folder. Empty: Windows Terminal (else PowerShell), or $TERMINAL on Linux."
+                  }
+                >
+                  <PathInput
+                    key={prefs.terminal ?? ""}
+                    value={prefs.terminal}
+                    placeholder={isMac() ? "Terminal" : "system default"}
+                    onChange={(terminal) => update({ terminal })}
+                  />
+                </Row>
               </Rows>
             )}
 
@@ -357,7 +373,8 @@ function PathInput({
 }: {
   value: string | null;
   placeholder: string;
-  browseTitle: string;
+  /** Without it there is no "Browse…" button (for names, not paths). */
+  browseTitle?: string;
   onChange: (path: string | null) => void;
 }) {
   // The field keeps what is typed; the parent remounts it (`key`) when the saved value changes.
@@ -383,9 +400,11 @@ function PathInput({
           if (e.key === "Enter") commit(text);
         }}
       />
-      <Button size="sm" variant="outline" onClick={() => void browse()}>
-        <FolderOpen /> Browse…
-      </Button>
+      {browseTitle && (
+        <Button size="sm" variant="outline" onClick={() => void browse()}>
+          <FolderOpen /> Browse…
+        </Button>
+      )}
     </div>
   );
 }

@@ -83,6 +83,9 @@ export const moveItem = (dir: string, path: string, parent: string, index: numbe
 export const revealItem = (dir: string, path: string) =>
   run(() => unwrap(commands.revealItem(dir, path)));
 
+/** Opens a terminal in the collection folder (PLAN.md M24), with the app from the settings. */
+export const openTerminal = (dir: string) => run(() => unwrap(commands.openTerminal(dir)));
+
 /**
  * Closes the tabs at `paths`. If any of them has unsaved changes, asks first (save, don't save
  * or cancel) in the app-wide CloseTabsDialog.

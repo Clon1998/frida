@@ -126,6 +126,7 @@ function initialState() {
         aws: { configFile: null, credentialsFile: null, cacheMinutes: 15 },
         checkForUpdates: true,
         proxy: { mode: "system", url: "", username: "", bypass: "localhost, 127.0.0.1, ::1" },
+        terminal: null,
       },
     } as AppSettings,
     /** The proxy password "in the keychain". */
@@ -159,6 +160,13 @@ function initialState() {
     quit: false,
     branch: "main",
     branches: ["main", "feature/login"],
+    remotes: [{ name: "origin", url: "git@example.com:team/echo-api.git" }],
+    /** Folders "Open in Terminal" opened. */
+    terminals: [] as string[],
+    /** What "Clone from git…" cloned: url and parent folder. */
+    clones: [] as { url: string; parent: string }[],
+    /** Local environment values, by `${scopeKey}:${env}` (PLAN.md M24). */
+    envOverrides: new Map<string, Record<string, string>>(),
     /** Running sends and runs that can be cancelled, by request/run id. */
     cancelled: new Set<string>(),
     /** Files written by "Save response" (path → response id). */
@@ -296,14 +304,16 @@ const envInfo = (scope: EnvScope): EnvironmentInfo_Serialize[] =>
     setSecrets: environment.variables
       .filter((v) => v.secret && state.secrets.has(`${environment.name}/${v.name}`))
       .map((v) => v.name),
+    overrides: state.envOverrides.get(`${scopeKey(scope)}:${environment.name}`) ?? {},
   }));
 
 /** `{{name}}` from the active collection environment, like a (much) simpler resolver. */
 function resolve(text: string) {
   const env = state.environments.find((e) => e.name === state.active.collection);
+  const overrides = state.envOverrides.get(`echo:${env?.name}`) ?? {};
   return text.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (all, name: string) => {
     const v = env?.variables.find((x) => x.name === name && x.enabled !== false);
-    return v?.value ?? all;
+    return (v && !v.secret ? overrides[name] : undefined) ?? v?.value ?? all;
   });
 }
 
@@ -754,6 +764,12 @@ const handlers: Record<string, (args: any) => unknown> = {
     state.secrets.delete(`${environment}/${variable}`);
     return null;
   },
+  set_env_overrides: ({ scope, environment, overrides }) => {
+    const key = `${scopeKey(scope)}:${environment}`;
+    if (Object.keys(overrides).length === 0) state.envOverrides.delete(key);
+    else state.envOverrides.set(key, overrides);
+    return null;
+  },
   reveal_secret: ({ environment, variable }) =>
     state.secrets.get(`${environment}/${variable}`) ?? null,
   list_aws_profiles: () => [
@@ -902,6 +918,37 @@ const handlers: Record<string, (args: any) => unknown> = {
     state.staged.clear();
     return null;
   },
+  git_remotes: () => state.remotes,
+  git_add_remote: ({ name, url }) => {
+    state.remotes.push({ name, url });
+    return null;
+  },
+  git_update_remote: ({ originalName, name, url }) => {
+    state.remotes = state.remotes.map((r) => (r.name === originalName ? { name, url } : r));
+    return null;
+  },
+  git_remove_remote: ({ name }) => {
+    state.remotes = state.remotes.filter((r) => r.name !== name);
+    return null;
+  },
+  git_repo_name: ({ url }) =>
+    url
+      .replace(/\/+$/, "")
+      .replace(/\.git$/, "")
+      .split(/[/:]/)
+      .pop() || null,
+  git_clone: ({ url, parent }) => {
+    state.clones.push({ url, parent });
+    const name = url
+      .replace(/\.git$/, "")
+      .split(/[/:]/)
+      .pop();
+    return { dir: `${parent}/${name}`, content: { kind: "workspace" } };
+  },
+  open_terminal: ({ dir }) => {
+    state.terminals.push(dir);
+    return null;
+  },
   git_file_versions: ({ path }) => ({
     old: yamlish(state.committed.get(path)),
     new: yamlish(state.requests.get(path)),
@@ -989,6 +1036,7 @@ export function installFakeBackend() {
       folders: Object.fromEntries(state.folders),
       committed: Object.fromEntries(state.committed),
       secrets: Object.fromEntries(state.secrets),
+      envOverrides: Object.fromEntries(state.envOverrides),
       staged: [...state.staged],
       historyResponses: Object.fromEntries(state.historyResponses),
       collectionStates: Object.fromEntries(state.collectionStates),

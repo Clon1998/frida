@@ -161,6 +161,9 @@ export function CollectionTree({
       <ContextMenuItem onSelect={() => void actions.revealItem(dir, "")}>
         Reveal in file manager
       </ContextMenuItem>
+      <ContextMenuItem onSelect={() => void actions.openTerminal(dir)}>
+        Open in Terminal
+      </ContextMenuItem>
     </ContextMenuContent>
   );
 
