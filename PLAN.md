@@ -165,7 +165,7 @@ tests: ""
 ```
 
 ### 4.3 Request
-Request file names are a slug of the name. The display name and order come from the file contents.
+Request file names are a slug of the name, at most 60 characters (Windows' 260-character path limit). The display name and order come from the file contents.
 ```yaml
 version: 1
 name: Get order
