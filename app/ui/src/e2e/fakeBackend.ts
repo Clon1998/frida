@@ -135,6 +135,8 @@ function initialState() {
     update: null as UpdateInfo | null,
     /** The order of the collections in `frida-workspace.yaml`. */
     collectionOrder: [COLLECTION, OTHER_COLLECTION],
+    /** `remove_collection` calls, for the tests to check. */
+    removedCollections: [] as { dir: string; deleteFiles: boolean }[],
     /** How often `install_update` ran (the real one restarts the app). */
     updateInstalls: 0,
     workspaceOpen: false,
@@ -570,6 +572,11 @@ const handlers: Record<string, (args: any) => unknown> = {
   move_collection: ({ dir, index }) => {
     state.collectionOrder = state.collectionOrder.filter((d) => d !== dir);
     state.collectionOrder.splice(index, 0, dir);
+    return overview();
+  },
+  remove_collection: ({ dir, deleteFiles }) => {
+    state.collectionOrder = state.collectionOrder.filter((d) => d !== dir);
+    state.removedCollections.push({ dir, deleteFiles });
     return overview();
   },
   set_show_all_collections: ({ on }) => {

@@ -153,6 +153,34 @@ pub fn remove_collection(workspace_dir: &Path, collection_dir: &Path) -> Result<
     save_workspace(workspace_dir, &workspace)
 }
 
+/// Removes a collection from the workspace list **and deletes its folder** from disk.
+///
+/// Refused, before anything changes, unless the folder is really a collection (it has
+/// `collection.yaml`) and the workspace isn't inside it, so a wrong path can't wipe the
+/// workspace or an unrelated folder.
+pub fn delete_collection(workspace_dir: &Path, collection_dir: &Path) -> Result<()> {
+    let refuse = |why: &str| {
+        Err(CoreError::InvalidInput(format!(
+            "{} can't be deleted: {why}",
+            collection_dir.display()
+        )))
+    };
+    if !collection_dir.join(COLLECTION_FILE).is_file() {
+        return refuse("it is not a collection folder (no collection.yaml)");
+    }
+    let (Ok(collection), Ok(workspace)) =
+        (collection_dir.canonicalize(), workspace_dir.canonicalize())
+    else {
+        return refuse("the folder could not be resolved");
+    };
+    // `starts_with` compares whole path components, so `/a/bc` doesn't start with `/a/b`.
+    if workspace.starts_with(&collection) {
+        return refuse("the workspace is inside it");
+    }
+    remove_collection(workspace_dir, collection_dir)?;
+    std::fs::remove_dir_all(&collection).map_err(|e| CoreError::io(&collection, e))
+}
+
 /// Moves a collection to position `index` of the workspace list (the order the sidebar shows).
 /// `index` counts the other collections, so `0` is the top and anything past the end is the
 /// bottom. Only the order in `frida-workspace.yaml` changes; the entries stay as they are.

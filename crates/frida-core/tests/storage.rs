@@ -349,6 +349,44 @@ fn workspace_add_create_and_remove_collections() {
     );
     // Removing only edits the workspace file; the collection itself stays.
     assert!(outside.path().join("collection.yaml").exists());
+
+    // Deleting also removes the folder.
+    storage::delete_collection(ws_dir, &inner).unwrap();
+    assert!(
+        storage::open_workspace(ws_dir)
+            .unwrap()
+            .collections
+            .is_empty()
+    );
+    assert!(!inner.exists());
+    assert!(ws_dir.join("frida-workspace.yaml").exists());
+}
+
+#[test]
+fn delete_collection_refuses_folders_that_are_not_a_collection() {
+    let ws = tempfile::tempdir().unwrap();
+    let ws_dir = ws.path();
+    storage::create_workspace(ws_dir, "EIP").unwrap();
+    // Not a collection: nothing is deleted.
+    assert!(storage::delete_collection(ws_dir, &ws_dir.join("environments")).is_err());
+    assert!(ws_dir.join("environments").is_dir());
+
+    // A collection that holds the workspace (a workspace inside a collection's repo).
+    let outer = new_collection();
+    let inner_ws = outer.path().join("ws");
+    std::fs::create_dir(&inner_ws).unwrap();
+    storage::create_workspace(&inner_ws, "Inner").unwrap();
+    storage::add_collection(&inner_ws, outer.path()).unwrap();
+    let err = storage::delete_collection(&inner_ws, outer.path()).unwrap_err();
+    assert!(err.to_string().contains("workspace is inside it"), "{err}");
+    assert!(inner_ws.join("frida-workspace.yaml").exists());
+    assert_eq!(
+        storage::open_workspace(&inner_ws)
+            .unwrap()
+            .collections
+            .len(),
+        1
+    );
 }
 
 #[test]

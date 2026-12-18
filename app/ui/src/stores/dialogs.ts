@@ -45,6 +45,9 @@ interface DialogsState {
   /** "Clone from git…" (PLAN.md M24), from the start screen or the workspace menu. */
   cloneOpen: boolean;
   openClone: () => void;
+  /** "Remove collection…": out of the workspace, optionally deleting its folder. */
+  collectionRemoval: { dir: string; name: string } | null;
+  openCollectionRemoval: (dir: string, name: string) => void;
   /** Tabs waiting for the "unsaved changes" question before they close (see closeTabsAsking). */
   closeTabs: { groups: TabGroup[] } | null;
   openCloseTabs: (groups: TabGroup[]) => void;
@@ -69,6 +72,8 @@ export const useDialogs = create<DialogsState>((set) => ({
   collectionImport: null,
   openCollectionImport: (kind, source) => set({ collectionImport: { kind, source } }),
   openCloseTabs: (groups) => set({ closeTabs: { groups } }),
+  collectionRemoval: null,
+  openCollectionRemoval: (dir, name) => set({ collectionRemoval: { dir, name } }),
   openAwsProfile: (awsProfile) => set({ awsProfile }),
   openCurlExport: (dir, path) => set({ curlExport: { dir, path } }),
   openCurlImport: (dir, parent) => set({ curlImport: { dir, parent } }),
@@ -80,6 +85,7 @@ export const useDialogs = create<DialogsState>((set) => ({
       closeTabs: null,
       archiveImport: null,
       collectionImport: null,
+      collectionRemoval: null,
       cloneOpen: false,
     }),
   bumpHistory: () => set((s) => ({ historyVersion: s.historyVersion + 1 })),

@@ -86,8 +86,11 @@ export const commands = {
 	createCollection: (name: string) => typedError<[WorkspaceOverview, string], ApiError>(__TAURI_INVOKE("create_collection", { name })),
 	/**  Adds an existing collection folder to the open workspace. */
 	addCollection: (dir: string) => typedError<WorkspaceOverview, ApiError>(__TAURI_INVOKE("add_collection", { dir })),
-	/**  Removes a collection from the workspace list. Its files are not deleted. */
-	removeCollection: (dir: string) => typedError<WorkspaceOverview, ApiError>(__TAURI_INVOKE("remove_collection", { dir })),
+	/**
+	 *  Removes a collection from the workspace list. With `delete_files`, its folder is deleted
+	 *  from disk too; otherwise the files stay and it can be added again.
+	 */
+	removeCollection: (dir: string, deleteFiles: boolean) => typedError<WorkspaceOverview, ApiError>(__TAURI_INVOKE("remove_collection", { dir, deleteFiles })),
 	/**  Writes `source` as a Frida archive to `target` (chosen in a save dialog). */
 	exportArchive: (source: ExportSource, target: string) => typedError<ArchiveSummary, ApiError>(__TAURI_INVOKE("export_archive", { source, target })),
 	/**  What the archive at `file` contains, without importing it. */

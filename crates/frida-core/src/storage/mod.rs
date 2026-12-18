@@ -19,6 +19,6 @@ pub use paths::{COLLECTION_FILE, FOLDER_FILE, WORKSPACE_FILE, slugify};
 pub use workspace::{
     COLLECTIONS_DIR, CollectionSummary, FolderContent, WorkspaceOverview, add_collection,
     collection_dir, create_collection_in_workspace, create_named_collection, create_workspace,
-    find_content, load_overview, move_collection, new_collection_dir, open_workspace,
-    remove_collection, save_workspace,
+    delete_collection, find_content, load_overview, move_collection, new_collection_dir,
+    open_workspace, remove_collection, save_workspace,
 };

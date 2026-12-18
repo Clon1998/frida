@@ -164,6 +164,13 @@ export function CollectionTree({
       <ContextMenuItem onSelect={() => void actions.openTerminal(dir)}>
         Open in Terminal
       </ContextMenuItem>
+      <ContextMenuSeparator />
+      <ContextMenuItem
+        variant="destructive"
+        onSelect={() => useDialogs.getState().openCollectionRemoval(dir, name ?? dir)}
+      >
+        Remove collection…
+      </ContextMenuItem>
     </ContextMenuContent>
   );
 

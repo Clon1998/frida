@@ -63,7 +63,8 @@ interface WorkspaceState {
    * failure, so the dialog can show it.
    */
   importArchive: (file: string, target: ImportTarget) => Promise<ImportedArchive>;
-  removeCollection: (dir: string) => Promise<void>;
+  /** Takes a collection out of the workspace; with `deleteFiles` its folder is deleted too. */
+  removeCollection: (dir: string, deleteFiles: boolean) => Promise<void>;
   setActiveCollection: (dir: string) => void;
   /** Moves a collection to `index` in the workspace's order (`frida-workspace.yaml`). */
   moveCollection: (dir: string, index: number) => Promise<void>;
@@ -237,9 +238,9 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       return imported;
     },
 
-    removeCollection: async (dir) => {
+    removeCollection: async (dir, deleteFiles) => {
       try {
-        await applyOverview(await unwrap(commands.removeCollection(dir)));
+        await applyOverview(await unwrap(commands.removeCollection(dir, deleteFiles)));
       } catch (e) {
         showError(e);
       }

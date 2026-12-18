@@ -148,12 +148,28 @@ pub fn add_collection(state: State<'_, AppState>, dir: String) -> ApiResult<Work
     state.refresh_workspace(&ws)
 }
 
-/// Removes a collection from the workspace list. Its files are not deleted.
+/// Removes a collection from the workspace list. With `delete_files`, its folder is deleted
+/// from disk too; otherwise the files stay and it can be added again.
 #[tauri::command]
 #[specta::specta]
-pub fn remove_collection(state: State<'_, AppState>, dir: String) -> ApiResult<WorkspaceOverview> {
+pub async fn remove_collection(
+    state: State<'_, AppState>,
+    dir: String,
+    delete_files: bool,
+) -> ApiResult<WorkspaceOverview> {
     let ws = state.workspace_dir()?;
-    storage::remove_collection(&ws, Path::new(&dir))?;
+    let ws_for_remove = ws.clone();
+    // Deleting a large folder takes a moment: off the async runtime.
+    blocking(move || {
+        let dir = Path::new(&dir);
+        if delete_files {
+            storage::delete_collection(&ws_for_remove, dir)?;
+        } else {
+            storage::remove_collection(&ws_for_remove, dir)?;
+        }
+        Ok(())
+    })
+    .await?;
     state.refresh_workspace(&ws)
 }
 

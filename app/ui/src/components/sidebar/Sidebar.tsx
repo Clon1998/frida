@@ -18,7 +18,7 @@ import {
   Plus,
   Settings,
   SquareTerminal,
-  X,
+  Trash2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -33,7 +33,6 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ConfirmDialog } from "@/components/workspace/ConfirmDialog";
 import { NameDialog } from "@/components/workspace/NameDialog";
 import { collectionMoveIndex, dropPosition } from "@/lib/tree";
 import { exportArchive, openTerminal } from "@/stores/actions";
@@ -43,6 +42,7 @@ import { useActiveCollection, useWorkspace } from "@/stores/workspace";
 import { HistoryPanel } from "@/components/history/HistoryPanel";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CollectionTree } from "./CollectionTree";
+import { RemoveCollectionDialog } from "./RemoveCollectionDialog";
 import { ImportCollectionDialog } from "./ImportCollectionDialog";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { GitPanel } from "@/components/git/GitPanel";
@@ -55,12 +55,10 @@ export function Sidebar() {
   const setActive = useWorkspace((s) => s.setActiveCollection);
   const addCollection = useWorkspace((s) => s.addCollection);
   const createCollection = useWorkspace((s) => s.createCollection);
-  const removeCollection = useWorkspace((s) => s.removeCollection);
   const [creating, setCreating] = useState(false);
   const setImporting = useDialogs((s) => s.openCollectionImport);
   const view = useUi((s) => s.sidebarView);
   const setView = useUi((s) => s.setSidebarView);
-  const [removing, setRemoving] = useState(false);
   const openTab = useTabs((s) => s.openTab);
   const showAll = useWorkspace((s) => s.settings?.showAllCollections ?? false);
   const setShowAll = useWorkspace((s) => s.setShowAllCollections);
@@ -171,8 +169,13 @@ export function Sidebar() {
                 <DropdownMenuItem onSelect={() => void openTerminal(active.dir)}>
                   <SquareTerminal /> Open in Terminal
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setRemoving(true)}>
-                  <X /> Remove from workspace
+                <DropdownMenuItem
+                  variant="destructive"
+                  onSelect={() =>
+                    useDialogs.getState().openCollectionRemoval(active.dir, active.name)
+                  }
+                >
+                  <Trash2 /> Remove collection…
                 </DropdownMenuItem>
               </>
             )}
@@ -266,16 +269,7 @@ export function Sidebar() {
         onOpenChange={setCreating}
         onConfirm={(name) => void createCollection(name)}
       />
-      <ConfirmDialog
-        open={removing}
-        title={`Remove “${active?.name}” from the workspace?`}
-        description="The collection's files stay on disk. You can add it again later."
-        confirmLabel="Remove"
-        onOpenChange={setRemoving}
-        onConfirm={() => {
-          if (active) void removeCollection(active.dir);
-        }}
-      />
+      <RemoveCollectionDialog />
     </aside>
   );
 }

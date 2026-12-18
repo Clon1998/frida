@@ -24,6 +24,9 @@ Workspace                 frida-workspace.yaml + global environments
   environment, History and Git follow. With one collection shown, each collection keeps its own tabs instead.
   Drag a collection's header to reorder the list; the order is saved in `frida-workspace.yaml`, so your team sees it
   too.
+- **Remove collection…** (the collection menu, or right-click the collection) takes a collection out of the
+  workspace; its files stay on disk, so you can add it again. Tick **Also delete its folder** to delete the files
+  too, which can't be undone.
 - Everything is a plain YAML file. Commit the collection to git and your team gets the same requests, with clean
   diffs. Nothing machine-specific (open tabs, AWS profiles, history, secret values) goes into those files.
 

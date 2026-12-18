@@ -201,6 +201,8 @@ interface TabsState {
   /** Keep my edits after a conflict, or take the version from disk. */
   resolveConflict: (dir: string, path: string, keep: "mine" | "disk") => void;
   toggleExpanded: (dir: string, folder: string, expanded?: boolean) => void;
+  /** The collection was removed from the workspace: drop its tabs (nothing is saved). */
+  forgetCollection: (dir: string) => void;
 }
 
 const EMPTY: CollectionTabs = { tabs: [], active: null, expanded: [], preview: null };
@@ -759,6 +761,14 @@ export const useTabs = create<TabsState>((set, get) => {
           ? withDoc(t, t.conflict)
           : // Keep my edits; the disk version becomes the new baseline, so saving overwrites it.
             ({ ...t, original: t.conflict, conflict: null } as DocumentTab);
+      }),
+
+    forgetCollection: (dir) =>
+      set((s) => {
+        const byCollection = Object.fromEntries(
+          Object.entries(s.byCollection).filter(([d]) => d !== dir),
+        );
+        return { byCollection, order: inCollections(s.order, Object.keys(byCollection)) };
       }),
 
     toggleExpanded: (dir, folder, expanded) =>

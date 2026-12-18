@@ -3,6 +3,7 @@
  * the second feedback round (the comments say which).
  */
 import {
+  backend,
   dragOver,
   dropFiles,
   expectErrorToast,
@@ -313,6 +314,24 @@ test("an OpenAPI spec can be imported from a URL", async ({ app }) => {
   await load.click();
   await expect(dialog).toContainText("https://petstore.example.com/openapi.yaml");
   await expect(dialog).toContainText("3 requests in 2 folders");
+});
+
+test("a collection can be removed, or deleted with its folder", async ({ app }) => {
+  await openWorkspace(app);
+  await app.getByRole("button", { name: "Echo API" }).click();
+  await app.getByRole("menuitem", { name: "Remove collection…" }).click();
+  const dialog = app.getByRole("alertdialog");
+  await expect(dialog).toContainText("Its files stay on disk");
+  // Deleting the folder is opt-in, and the dialog says so.
+  await dialog.getByRole("checkbox").click();
+  await expect(dialog.getByRole("heading")).toContainText("Delete “Echo API”?");
+  await dialog.getByRole("button", { name: "Delete" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect
+    .poll(async () => (await backend(app)).removedCollections)
+    .toEqual([{ dir: "/fake/workspace/collections/echo-api", deleteFiles: true }]);
+  // The other collection is selected instead.
+  await expect(app.getByRole("button", { name: "Billing" })).toBeVisible();
 });
 
 test("pin a workspace on the start screen", async ({ app }) => {
