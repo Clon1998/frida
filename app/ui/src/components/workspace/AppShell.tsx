@@ -27,7 +27,7 @@ import { Sidebar } from "@/components/sidebar/Sidebar";
 import { Button } from "@/components/ui/button";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { useEnvs } from "@/stores/envs";
-import { sharedTabs, showsResponse, unsavedDrafts, useTabs } from "@/stores/tabs";
+import { sharedTabs, showsResponse, unsavedDrafts, useTabs, workspaceOrder } from "@/stores/tabs";
 import { splitTabKey, tabKey } from "@/lib/tabOrder";
 import { beforeQuit } from "@/lib/beforeQuit";
 import { useActiveCollection, useWorkspace } from "@/stores/workspace";
@@ -263,7 +263,8 @@ function usePersistTabs() {
       const saves: Promise<unknown>[] = [];
       const { byCollection, order } = useTabs.getState();
       for (const [dir, c] of Object.entries(byCollection)) {
-        const id = collections.find((col) => col.dir === dir)?.id;
+        // `c.id`: also a collection of a workspace switched away from (its tabs stay open).
+        const id = c.id ?? collections.find((col) => col.dir === dir)?.id;
         if (!id || !c.restored) continue;
         saves.push(
           commands.saveCollectionState(id, {
@@ -329,7 +330,7 @@ function switchTab(dir: string, pick: (index: number, count: number) => number) 
   const c = tabs.byCollection[dir];
   if (sharedTabs()) {
     // One tab bar for all collections: move through all of them (PLAN.md M25).
-    const keys = tabs.order;
+    const keys = workspaceOrder(tabs.order);
     if (keys.length === 0) return;
     const index = c?.active ? keys.indexOf(tabKey(dir, c.active)) : -1;
     const target = keys[pick(Math.max(index, 0), keys.length)];

@@ -9,6 +9,7 @@ import {
 import { showError, toApiError, unwrap } from "@/lib/api";
 import { type CollectionModel, type FolderModel, fromRust, type RequestModel } from "@/lib/model";
 import {
+  inCollections,
   neighbourAfterClose,
   nextTabOrder,
   sortByRanks,
@@ -124,6 +125,11 @@ export interface CollectionTabs {
    */
   restored?: boolean;
   /**
+   * The collection's id (from `collection.yaml`), set by `restore`. Tabs are saved under it,
+   * also after switching to another workspace, which no longer lists this collection.
+   */
+  id?: string;
+  /**
    * Tabs closed by the user, most recent last, for "Reopen closed tab" (⌘⇧T). They keep their
    * unsaved edits and response. Kept for the session only.
    */
@@ -201,6 +207,13 @@ const EMPTY: CollectionTabs = { tabs: [], active: null, expanded: [], preview: n
 
 /** The "all collections" view is on: one tab bar for every collection (PLAN.md M25). */
 export const sharedTabs = () => useWorkspace.getState().settings?.showAllCollections === true;
+
+/**
+ * The tab bar order shared by all collections, limited to the open workspace's collections
+ * (tabs of other workspaces stay in memory but aren't shown, see {@link inCollections}).
+ */
+export const workspaceOrder = (order: string[]) =>
+  inCollections(order, useWorkspace.getState().workspace?.collections.map((c) => c.dir) ?? []);
 
 /**
  * Makes `path` the active tab. An untouched preview tab is closed when another tab becomes
@@ -372,7 +385,7 @@ export const useTabs = create<TabsState>((set, get) => {
    * active tab shows its neighbour in that bar, which may belong to another collection.
    */
   const closeShowingNeighbour = (dir: string, paths: string[], close: () => void) => {
-    const before = get().order;
+    const before = workspaceOrder(get().order);
     const active = tabsOf(dir).active;
     const wasActive =
       useWorkspace.getState().activeCollectionDir === dir &&
@@ -382,7 +395,7 @@ export const useTabs = create<TabsState>((set, get) => {
     if (!wasActive || !sharedTabs()) return;
     const next = neighbourAfterClose(
       before,
-      get().order,
+      workspaceOrder(get().order),
       paths.map((p) => tabKey(dir, p)),
     );
     if (next) {
@@ -682,6 +695,7 @@ export const useTabs = create<TabsState>((set, get) => {
           expanded: state.expandedFolders,
           preview: null,
           restored: true,
+          id: collectionId,
         }));
         // Their places in the tab bar shared by all collections (PLAN.md M25).
         const saved = Object.fromEntries(

@@ -1,10 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { neighbourAfterClose, nextTabOrder, sortByRanks, splitTabKey, tabKey } from "./tabOrder";
+import {
+  inCollections,
+  neighbourAfterClose,
+  nextTabOrder,
+  sortByRanks,
+  splitTabKey,
+  tabKey,
+} from "./tabOrder";
 
 const a = (path: string) => tabKey("/a", path);
 const b = (path: string) => tabKey("/a/b", path);
 
 describe("tab order across collections", () => {
+  it("shows only the tabs of the open workspace's collections, by exact folder", () => {
+    const other = tabKey("/other", "o");
+    const order = [a("x"), other, b("z")];
+    expect(inCollections(order, ["/a", "/a/b"])).toEqual([a("x"), b("z")]);
+    // "/a" doesn't match "/a/b" by prefix: tabs of "/a/b" stay hidden when only "/a" is open.
+    expect(inCollections(order, ["/a"])).toEqual([a("x")]);
+    expect(inCollections(order, [])).toEqual([]);
+  });
+
   it("adds new tabs at the end, whichever collection they belong to", () => {
     let order = nextTabOrder([], "/a", [], ["x", "y"]);
     order = nextTabOrder(order, "/a/b", [], ["z"]);

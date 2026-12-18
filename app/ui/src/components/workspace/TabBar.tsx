@@ -12,7 +12,7 @@ import { methodColor } from "@/lib/methods";
 import * as actions from "@/stores/actions";
 import { useDialogs } from "@/stores/dialogs";
 import { useEnvs } from "@/stores/envs";
-import { splitTabKey, tabKey } from "@/lib/tabOrder";
+import { inCollections, splitTabKey, tabKey } from "@/lib/tabOrder";
 import { isDirty, type Tab, tabTitle, useTabs } from "@/stores/tabs";
 import { useWorkspace } from "@/stores/workspace";
 import { cn } from "cn";
@@ -60,13 +60,15 @@ export function TabBar({ dir }: { dir: string }) {
       const tab = byCollection[d]?.tabs.find((t) => t.path === path);
       return tab ? [{ dir: d, tab, key: tabKey(d, path) }] : [];
     };
+    // Only the open workspace's collections: tabs of another workspace wait in memory.
+    const dirs = collections?.map((c) => c.dir) ?? [];
     return shared
-      ? order.flatMap((key) => {
+      ? inCollections(order, dirs).flatMap((key) => {
           const { dir: d, path } = splitTabKey(key);
           return entry(d, path);
         })
       : (byCollection[dir]?.tabs ?? []).flatMap((t) => entry(dir, t.path));
-  }, [shared, order, byCollection, dir]);
+  }, [shared, order, byCollection, dir, collections]);
   const activePath = byCollection[dir]?.active ?? null;
   const active = activePath === null ? null : tabKey(dir, activePath);
   // The collection's name in the tooltip, once tabs of several collections are in the bar.

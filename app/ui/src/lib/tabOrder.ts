@@ -13,6 +13,16 @@ export function splitTabKey(key: string): { dir: string; path: string } {
 }
 
 /**
+ * The keys of `order` that belong to the collections `dirs` (the open workspace's). Tabs of
+ * another workspace's collections stay in memory, with their unsaved edits, so they are back
+ * when that workspace is opened again; they just aren't shown meanwhile.
+ */
+export function inCollections(order: string[], dirs: string[]): string[] {
+  const open = new Set(dirs);
+  return order.filter((key) => open.has(splitTabKey(key).dir));
+}
+
+/**
  * The order after collection `dir`'s tabs changed from `prev` to `next` (tab paths in that
  * collection's order). Closed tabs leave the order; a tab that takes a closed tab's place in
  * the collection (a rename, a preview replaced by the next one) takes its place here too; other
