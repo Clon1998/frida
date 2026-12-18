@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.10.1: Fixes (2026-12-18)
+
+### What was built
+- **Long request names on Windows**: file names are now cut to 60 characters at a word boundary. An OpenAPI
+  summary that was a whole paragraph made paths longer than Windows' 260-character limit (os error 3). The full
+  name is still kept in the YAML.
+- **Bruno's collection zip**: the Bruno import also reads the `.zip` from Bruno's *Share → Bruno Collection (ZIP)*.
+  Use **Choose .zip…** in the import dialog, or drop the zip onto the window (Frida archives still go to the
+  archive import).
+- **Tabs per workspace**: in the "all collections" view, the tabs of the previous workspace no longer stay in the tab
+  bar after switching. They come back, with unsaved edits, when that workspace is opened again.
+
+### Rust things worth understanding in this release
+1. **RAII for temporary folders** (`crates/frida-core/src/import/bruno/mod.rs`, `Opened`). The unpacked zip lives
+   in a `tempfile::TempDir` kept in a field named `_temp`. Nothing reads it; holding it keeps the folder alive, and
+   dropping `Opened` deletes it, like try-with-resources in Java but without a block.
+2. **Slicing strings by byte index** (`crates/frida-core/src/storage/paths.rs`, `slugify`). `&slug[..60]` counts
+   bytes, not characters, and panics if it cuts a multi-byte character in half. It is safe here only because a slug
+   is pure ASCII by construction; for arbitrary text use `char_indices()`.
+
 ## M26: AWS secret sources in a dialog (2026-12-17, released as 0.10.0)
 
 ### What was built
