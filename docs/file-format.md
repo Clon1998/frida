@@ -25,7 +25,8 @@ my-workspace/
 
 - A collection can live outside the workspace folder: `frida-workspace.yaml` lists collections by relative or
   absolute path, so a collection can sit in the repo of the API it tests.
-- File names are slugs of the request or folder name (`Get order (v2)` → `get-order-v2.yaml`). The display name
+- File names are slugs of the request or folder name (`Get order (v2)` → `get-order-v2.yaml`), at most 60
+  characters (cut at a word boundary), so paths stay within Windows' 260-character limit. The display name
   and the position in the tree come from `name` and `seq` inside the file, so renaming a request in the app renames
   its file too, while reordering only touches `seq`.
 - Every file starts with `version: 1`. A file with a newer version is refused with an "update Frida" message

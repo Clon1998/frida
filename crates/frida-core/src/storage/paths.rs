@@ -10,10 +10,17 @@ pub const FOLDER_FILE: &str = "folder.yaml";
 pub const ENVIRONMENTS_DIR: &str = "environments";
 pub const YAML_EXT: &str = "yaml";
 
+/// The longest slug [`slugify`] returns. Windows refuses paths longer than 260 characters
+/// (`MAX_PATH`) by default, and an OpenAPI summary can be a whole paragraph: one such name as a
+/// file name already breaks a collection on Windows (os error 3).
+pub const MAX_SLUG_LEN: usize = 60;
+
 /// Turns a display name into a file-name-friendly slug: `"Get Order (v2)"` → `"get-order-v2"`.
 ///
 /// German umlauts are transliterated (`ä` → `ae`) so names stay readable. Anything that isn't
-/// an ASCII letter or digit becomes a `-`, and runs of dashes are collapsed.
+/// an ASCII letter or digit becomes a `-`, and runs of dashes are collapsed. Long names are cut
+/// to [`MAX_SLUG_LEN`], at a word boundary where there is one; the display name itself (in the
+/// YAML) stays complete.
 pub fn slugify(name: &str) -> String {
     let mut slug = String::new();
     for c in name.to_lowercase().chars() {
@@ -30,7 +37,18 @@ pub fn slugify(name: &str) -> String {
             }
         }
     }
-    slug.trim_end_matches('-').to_string()
+    let slug = slug.trim_end_matches('-');
+    if slug.len() <= MAX_SLUG_LEN {
+        return slug.to_string();
+    }
+    // The slug is ASCII only, so cutting at any byte index is safe (no split characters).
+    let cut = &slug[..MAX_SLUG_LEN];
+    let at_word = match cut.rfind('-') {
+        // Only back up to a word boundary if that keeps most of the name.
+        Some(i) if i >= MAX_SLUG_LEN / 2 => &cut[..i],
+        _ => cut,
+    };
+    at_word.trim_end_matches('-').to_string()
 }
 
 /// Joins a collection-relative path (as sent by the UI, always with `/`) onto `root`.
@@ -142,6 +160,20 @@ mod tests {
         assert_eq!(slugify("  Größe ändern!  "), "groesse-aendern");
         assert_eq!(slugify("a__b--c"), "a-b-c");
         assert_eq!(slugify("🚀"), "");
+    }
+
+    #[test]
+    fn slugify_cuts_long_names_at_a_word_boundary() {
+        let summary = "For a given airport and departure datetime, this resource delivers the \
+                       minutes left to closing oci, seatselection, upgradeselection and mealselection.";
+        let slug = slugify(summary);
+        assert!(slug.len() <= MAX_SLUG_LEN, "{slug}");
+        assert_eq!(
+            slug,
+            "for-a-given-airport-and-departure-datetime-this-resource"
+        );
+        // One long word is cut hard.
+        assert_eq!(slugify(&"a".repeat(100)).len(), MAX_SLUG_LEN);
     }
 
     #[test]
