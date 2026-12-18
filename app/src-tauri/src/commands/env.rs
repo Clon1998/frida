@@ -592,6 +592,34 @@ pub fn refresh_aws_secrets(state: State<'_, AppState>) {
     state.aws.clear(None);
 }
 
+/// "Log in": runs `aws sso login --profile <profile>`, which opens the browser and returns once
+/// the user confirmed (or after 5 minutes). Then the next send or check fetches again.
+#[tauri::command]
+#[specta::specta]
+pub async fn aws_sso_login(state: State<'_, AppState>, profile: String) -> ApiResult<()> {
+    let files = state.aws.files();
+    frida_secrets::aws::sso_login(&files, &profile)
+        .await
+        .map_err(|e| {
+            let hint = match e {
+                frida_secrets::aws::AwsError::CliMissing => {
+                    "Install the AWS CLI v2, or log in with the command below in a terminal."
+                }
+                _ => "Try the command below in a terminal to see what goes wrong.",
+            };
+            ApiError {
+                aws: Some(Box::new(crate::error::AwsErrorInfo {
+                    environment: String::new(),
+                    global: None,
+                    fix_command: Some(format!("aws sso login --profile {profile}")),
+                    login_profile: None,
+                    account: None,
+                })),
+                ..ApiError::new(ErrorCode::Aws, e.to_string()).with_hint(hint)
+            }
+        })
+}
+
 /// The AWS profile chosen for single secret values of an environment on this machine
 /// (PLAN.md M26), by variable name.
 #[tauri::command]

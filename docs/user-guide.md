@@ -133,8 +133,9 @@ Frida asks which AWS profile to use for an environment the first time it needs o
 machine, because profile names differ between people. A secret can instead name an **account alias** (e.g.
 `shared-services`) when it lives in another AWS account than the environment's other secrets. The alias is saved in
 the file for everyone; each person picks the profile for it once (Frida asks, and Settings → AWS → Accounts lists
-them). Values are cached in memory for 15 minutes (Settings → AWS). If an SSO session has expired, the error shows
-the `aws sso login --profile …` command to run; if access is denied, it names the IAM permission that's missing.
+them). Values are cached in memory for 15 minutes (Settings → AWS). If an SSO session has expired, the error has a
+**Log in** button that runs `aws sso login --profile …` for you (it opens the browser) and then tries again; if
+access is denied, it names the IAM permission that's missing.
 Setup, several accounts and an example IAM policy: [Secrets from AWS](https://clon1998.github.io/frida/how-to/aws/).
 
 ## Auth

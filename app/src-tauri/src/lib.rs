@@ -135,6 +135,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             env::set_aws_profile,
             env::set_aws_account_profile,
             env::refresh_aws_secrets,
+            env::aws_sso_login,
             env::delete_environment,
             env::set_secret,
             env::delete_secret,

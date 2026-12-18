@@ -1,7 +1,6 @@
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { type ApiError, type AwsSourceCheck, commands, type EnvScope } from "@/bindings";
-import { FixCommand } from "@/components/response/ResponseViewer";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -23,6 +22,7 @@ import { toApiError, unwrap } from "@/lib/api";
 import { type AwsSource, KINDS, newSource, sourceSummary } from "@/lib/awsSource";
 import { useWorkspace } from "@/stores/workspace";
 import { cn } from "cn";
+import { AwsLogin } from "./AwsLogin";
 import { useAwsProfiles } from "./useAwsProfiles";
 
 const DEFAULT = "__default__";
@@ -410,6 +410,7 @@ function SourceForm({
         pickField={pickField}
         jsonKey={source.type === "aws-secrets-manager" ? source.jsonKey : null}
         onPick={(field) => set({ jsonKey: field })}
+        onRetry={() => void test()}
       />
 
       {/* Stays in view while the form scrolls in a short window. */}
@@ -458,6 +459,7 @@ function CheckResult({
   pickField,
   jsonKey,
   onPick,
+  onRetry,
 }: {
   check:
     | { state: "idle" }
@@ -467,6 +469,8 @@ function CheckResult({
   pickField: boolean;
   jsonKey: string | null;
   onPick: (field: string) => void;
+  /** Tests again, after logging in. */
+  onRetry: () => void;
 }) {
   if (check.state === "ok") {
     const { result, profile } = check;
@@ -518,7 +522,13 @@ function CheckResult({
       <div className="flex flex-col gap-1 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm">
         <p className="text-destructive">{error.message}</p>
         {error.hint && <p className="text-xs text-muted-foreground">{error.hint}</p>}
-        {error.aws?.fixCommand && <FixCommand command={error.aws.fixCommand} />}
+        {error.aws && (
+          <AwsLogin
+            profile={error.aws.loginProfile}
+            command={error.aws.fixCommand}
+            onLoggedIn={onRetry}
+          />
+        )}
       </div>
     );
   }

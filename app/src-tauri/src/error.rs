@@ -32,6 +32,8 @@ pub struct AwsErrorInfo {
     pub global: Option<bool>,
     /// e.g. `aws sso login --profile dev`.
     pub fix_command: Option<String>,
+    /// The SSO profile to log in (the "Log in" button runs `aws sso login` for it).
+    pub login_profile: Option<String>,
     /// The account alias that needs a profile (`aws_account_required`, PLAN.md M17).
     pub account: Option<String>,
 }
@@ -111,6 +113,7 @@ impl From<CoreError> for ApiError {
                     environment,
                     global: Some(global),
                     fix_command: None,
+                    login_profile: None,
                     account: None,
                 })),
                 ..ApiError::new(ErrorCode::AwsProfileRequired, message)
@@ -123,6 +126,7 @@ impl From<CoreError> for ApiError {
                     environment,
                     global: None,
                     fix_command: None,
+                    login_profile: None,
                     account: Some(account),
                 })),
                 ..ApiError::new(ErrorCode::AwsAccountRequired, message)
@@ -133,9 +137,10 @@ impl From<CoreError> for ApiError {
                 ..
             } => {
                 let fix_command = source.fix_command();
+                let login_profile = source.login_profile().map(str::to_string);
                 let hint = match &source {
                     AwsError::SsoLogin { .. } => {
-                        "Log in with the command below in a terminal, then send again."
+                        "Log in (opens the browser), then try again. Or run the command below in a terminal."
                     }
                     AwsError::NoCredentials { .. } => {
                         "Check the profile in ~/.aws/config, or choose another one in the environment editor."
@@ -156,6 +161,7 @@ impl From<CoreError> for ApiError {
                         environment,
                         global: None,
                         fix_command,
+                        login_profile,
                         account: None,
                     })),
                     ..ApiError::new(ErrorCode::Aws, message).with_hint(hint)

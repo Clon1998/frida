@@ -385,7 +385,8 @@ UI requirements:
 - Map a profile per environment (global and collection) in local state. The UI prompts for it when needed and it can be changed in the env settings.
 - Fetching: use the SDK with the selected profile, then `GetSecretValue`. If `jsonKey` is set, parse the secret string as JSON and pick that key.
 - Cache in memory only, with a 15 min TTL (changeable in Settings → AWS). Provide a "refresh secrets" button per env.
-- Errors are mapped to actionable messages. For an expired or missing SSO session, show: *"Run `aws sso login --profile X`"* with a copy button. The app never runs the login itself.
+- Errors are mapped to actionable messages. For an expired or missing SSO session, show: *"Run `aws sso login --profile X`"* with a copy button, and a **Log in** button that runs it (decision
+  2026-12-18).
 
 ### 9.2 Cognito preset for OAuth2
 - Preset fields: user pool domain prefix (or custom domain), region, client id/secret, scopes.
@@ -1397,6 +1398,13 @@ Deviations from and clarifications of this plan, newest last.
   `aws-secret-sources.json` and wins over the file's source and over a keychain value. The file can stay at
   `secret: true` (each developer brings their own) or hold a shared default. Chosen over per-user files in the
   repo, which would put everyone's key ids into git.
+- **2026-12-18 (feedback) Frida runs `aws sso login` on request** (was: never, only a copy button). An expired SSO
+  session now shows **Log in** next to the command, in the response pane and in the AWS source dialog's Test. It
+  runs the AWS CLI's `aws sso login --profile X` (no shell, the profile as its own argument), which opens the
+  browser; Frida waits up to 5 minutes and then sends or tests again. Chosen over the SSO device flow in Rust
+  (`aws-sdk-ssooidc`), which would mean reimplementing the CLI's token cache. The CLI is looked up on the PATH and
+  in Homebrew's and the AWS installer's folders, since apps started from the Dock get a short PATH. Also, the SSO
+  portal's "UnauthorizedException: Session token not found or invalid" now counts as an expired session.
 
 ## 17. Testing strategy
 

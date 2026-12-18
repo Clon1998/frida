@@ -6,8 +6,8 @@
 //! - [`AwsSecrets`] fetches secret values with a profile, caches them in memory (15 minutes by
 //!   default, changeable in the settings) and picks a key out of JSON secrets. The actual AWS call sits behind [`SecretFetcher`], so
 //!   tests use a fake instead of the SDK.
-//! - Errors say what to do; an expired SSO session tells the user to run `aws sso login`
-//!   (Frida never runs it itself).
+//! - Errors say what to do; an expired SSO session offers `aws sso login`, which
+//!   [`sso_login`] can run (it opens the browser; PLAN.md decision 2026-12-18).
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -101,6 +101,13 @@ pub enum AwsError {
     #[error("{what} has no client secret")]
     NoClientSecret { what: String },
 
+    #[error("the AWS CLI (aws) was not found; install it, or log in from a terminal")]
+    CliMissing,
+
+    /// `aws sso login` ended with an error; its output, which holds no secrets.
+    #[error("aws sso login failed: {0}")]
+    LoginFailed(String),
+
     #[error("AWS error: {0}")]
     Other(String),
 }
@@ -110,6 +117,14 @@ impl AwsError {
     pub fn fix_command(&self) -> Option<String> {
         match self {
             AwsError::SsoLogin { profile } => Some(format!("aws sso login --profile {profile}")),
+            _ => None,
+        }
+    }
+
+    /// The profile to log in with [`sso_login`] to fix this, if that is the fix.
+    pub fn login_profile(&self) -> Option<&str> {
+        match self {
+            AwsError::SsoLogin { profile } => Some(profile),
             _ => None,
         }
     }
@@ -646,12 +661,20 @@ fn error_chain(error: &dyn std::error::Error) -> String {
 pub(crate) fn classify(message: &str, profile: &str, target: &AwsTarget) -> AwsError {
     let lower = message.to_lowercase();
     let what = target.describe();
-    if lower.contains("sso")
+    // Loading SSO credentials fails in several ways once the login is gone: an expired or
+    // missing token in `~/.aws/sso/cache`, or the portal refusing the cached token
+    // ("UnauthorizedException: Session token not found or invalid", which doesn't say "SSO").
+    let sso_expired = lower.contains("sso")
         && (lower.contains("expired")
             || lower.contains("token")
             || lower.contains("session")
-            || lower.contains("cache"))
-    {
+            || lower.contains("cache"));
+    let credentials_refused = lower.contains("loading credentials")
+        && (lower.contains("session token not found or invalid")
+            || lower.contains("unauthorizedexception")
+            || lower.contains("token is expired")
+            || lower.contains("token has expired"));
+    if sso_expired || credentials_refused {
         AwsError::SsoLogin {
             profile: profile.to_string(),
         }
@@ -682,6 +705,68 @@ pub(crate) fn classify(message: &str, profile: &str, target: &AwsTarget) -> AwsE
     } else {
         AwsError::Other(message.to_string())
     }
+}
+
+/// How long [`sso_login`] waits for the user to confirm the login in the browser.
+const LOGIN_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+
+/// Runs `aws sso login --profile <profile>`: the AWS CLI opens the browser, waits until the
+/// user confirms, and writes the new token to `~/.aws/sso/cache`, where the SDK finds it on the
+/// next fetch. Cached values of the profile are kept; failed fetches were never cached.
+///
+/// The profile is passed as its own argument (no shell), so a name can't inject commands. The
+/// output can contain the device code and URL, never credentials, so it may go into errors.
+pub async fn sso_login(files: &AwsFiles, profile: &str) -> Result<(), AwsError> {
+    let aws = find_aws_cli().ok_or(AwsError::CliMissing)?;
+    let mut command = tokio::process::Command::new(aws);
+    command
+        .args(["sso", "login", "--profile", profile])
+        .stdin(std::process::Stdio::null())
+        // Ends the CLI if the login is abandoned (the future is dropped on timeout).
+        .kill_on_drop(true);
+    if let Some(config) = &files.config {
+        command.env("AWS_CONFIG_FILE", config);
+    }
+    if let Some(credentials) = &files.credentials {
+        command.env("AWS_SHARED_CREDENTIALS_FILE", credentials);
+    }
+    tracing::info!(profile, "running aws sso login");
+    let output = tokio::time::timeout(LOGIN_TIMEOUT, command.output())
+        .await
+        .map_err(|_| AwsError::LoginFailed("no login was confirmed within 5 minutes".into()))?
+        .map_err(|e| AwsError::LoginFailed(e.to_string()))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let message = [stderr.trim(), stdout.trim()]
+        .into_iter()
+        .find(|m| !m.is_empty())
+        .unwrap_or("it exited with an error")
+        .to_string();
+    Err(AwsError::LoginFailed(message))
+}
+
+/// The `aws` program: from the PATH, or from where its installers put it. An app started from
+/// the macOS Dock or Finder gets a short PATH (`/usr/bin:/bin:...`) without Homebrew's or the
+/// AWS installer's folder, so those are tried too.
+fn find_aws_cli() -> Option<PathBuf> {
+    let name = if cfg!(windows) { "aws.exe" } else { "aws" };
+    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|path| std::env::split_paths(&path).collect())
+        .unwrap_or_default();
+    if cfg!(windows) {
+        dirs.push(PathBuf::from(r"C:\Program Files\Amazon\AWSCLIV2"));
+    } else {
+        dirs.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
+        if let Some(home) = std::env::var_os("HOME") {
+            dirs.push(PathBuf::from(home).join(".local/bin"));
+        }
+    }
+    dirs.into_iter()
+        .map(|dir| dir.join(name))
+        .find(|path| path.is_file())
 }
 
 /// The profiles in the AWS config and credentials files (see [`AwsFiles`]), sorted by name.
@@ -1037,6 +1122,22 @@ mod tests {
             client_id: "c".into(),
         };
         assert_eq!(cognito.permission(), "cognito-idp:DescribeUserPoolClient");
+    }
+
+    #[test]
+    fn a_refused_sso_session_token_means_logging_in() {
+        let message = "dispatch failure: other: an error occurred while loading credentials: an error \
+            occurred while loading credentials: service error: UnauthorizedException: Session token \
+            not found or invalid: UnauthorizedException: Session token not found or invalid";
+        let err = classify(message, "prod", &db());
+        assert_eq!(err.login_profile(), Some("prod"));
+        // A role that may not read the secret is something else.
+        let denied = classify(
+            "service error: AccessDeniedException: not authorized to perform secretsmanager:GetSecretValue",
+            "prod",
+            &db(),
+        );
+        assert_eq!(denied.login_profile(), None);
     }
 
     #[test]

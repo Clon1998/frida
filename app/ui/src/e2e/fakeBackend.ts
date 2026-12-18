@@ -828,7 +828,13 @@ const handlers: Record<string, (args: any) => unknown> = {
         code: "aws",
         message: `profile "${profile ?? state.envAwsProfile}" is not allowed to read secret "${id}" (it needs secretsmanager:GetSecretValue)`,
         hint: null,
-        aws: { environment: "local", global: false, fixCommand: null, account: null },
+        aws: {
+          environment: "local",
+          global: false,
+          fixCommand: null,
+          loginProfile: null,
+          account: null,
+        },
       };
     const region = /^arn:aws:[^:]+:([^:]+):/.exec(id)?.[1] ?? source.region ?? null;
     return { region, fields: id.endsWith("/json") ? ["username", "password", "port"] : [] };

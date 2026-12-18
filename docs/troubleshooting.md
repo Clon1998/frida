@@ -75,7 +75,10 @@ More in [Authentication and OAuth2](https://clon1998.github.io/frida/how-to/auth
 
 ## AWS
 
-- **"Run `aws sso login --profile …`".** The SSO session expired. Run the command in a terminal and send again.
+- **"The AWS SSO session … has expired or is missing".** Click **Log in**: Frida runs `aws sso login --profile …`,
+  the browser opens, and once you confirm there it sends again. This needs the AWS CLI v2; without it, run the
+  command shown in a terminal. Fetched values are cached in memory (15 minutes by default, Settings → AWS), so a
+  send doesn't ask AWS every time.
 - **Access denied.** The message names the missing IAM permission (`secretsmanager:GetSecretValue`,
   `cognito-idp:DescribeUserPoolClient` or `apigateway:GET`). A secret encrypted with a customer KMS key also needs
   `kms:Decrypt`.

@@ -240,6 +240,11 @@ export const commands = {
 	setAwsAccountProfile: (account: string, profile: string | null) => typedError<null, ApiError>(__TAURI_INVOKE("set_aws_account_profile", { account, profile })),
 	/**  "Refresh secrets": forgets the cached AWS values, so the next send fetches them again. */
 	refreshAwsSecrets: () => __TAURI_INVOKE<void>("refresh_aws_secrets"),
+	/**
+	 *  "Log in": runs `aws sso login --profile <profile>`, which opens the browser and returns once
+	 *  the user confirmed (or after 5 minutes). Then the next send or check fetches again.
+	 */
+	awsSsoLogin: (profile: string) => typedError<null, ApiError>(__TAURI_INVOKE("aws_sso_login", { profile })),
 	/**  Deletes an environment file and its secrets. */
 	deleteEnvironment: (scope: EnvScope, name: string) => typedError<null, ApiError>(__TAURI_INVOKE("delete_environment", { scope, name })),
 	/**  Stores a secret value in the keychain (never in YAML). */
@@ -614,6 +619,8 @@ export type AwsErrorInfo = {
 	global: boolean | null,
 	/**  e.g. `aws sso login --profile dev`. */
 	fixCommand: string | null,
+	/**  The SSO profile to log in (the "Log in" button runs `aws sso login` for it). */
+	loginProfile: string | null,
 	/**  The account alias that needs a profile (`aws_account_required`, PLAN.md M17). */
 	account: string | null,
 };
