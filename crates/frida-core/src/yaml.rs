@@ -60,7 +60,11 @@ pub fn read_yaml<T: DeserializeOwned>(path: &Path) -> Result<T> {
 /// target. A rename within one directory is atomic, so readers (the file watcher, git, an
 /// editor) see either the old or the new file, never a half-written one.
 pub fn write_yaml<T: Serialize>(path: &Path, value: &T) -> Result<()> {
-    let text = to_yaml_string(value)?;
+    write_text(path, &to_yaml_string(value)?)
+}
+
+/// Writes `text` to `path` atomically (see [`write_yaml`]).
+pub(crate) fn write_text(path: &Path, text: &str) -> Result<()> {
     let dir = path.parent().ok_or_else(|| {
         CoreError::InvalidInput(format!("{} has no parent folder", path.display()))
     })?;

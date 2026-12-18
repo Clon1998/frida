@@ -7,6 +7,9 @@ use crate::error::{CoreError, Result};
 pub const WORKSPACE_FILE: &str = "frida-workspace.yaml";
 pub const COLLECTION_FILE: &str = "collection.yaml";
 pub const FOLDER_FILE: &str = "folder.yaml";
+/// The docs of a collection or folder (PLAN.md §4), next to its `collection.yaml` or
+/// `folder.yaml`, so git hosts show them like any README.
+pub const README_FILE: &str = "README.md";
 pub const ENVIRONMENTS_DIR: &str = "environments";
 pub const YAML_EXT: &str = "yaml";
 

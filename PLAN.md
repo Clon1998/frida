@@ -120,6 +120,7 @@ collections:                   # relative or absolute paths to collection folder
 ```
 orders-api/
 ├── collection.yaml
+├── README.md                  # the collection's docs (Markdown), optional
 ├── environments/
 │   ├── dev.yaml
 │   └── prod.yaml
@@ -127,6 +128,7 @@ orders-api/
 ├── get-health.yaml
 └── orders/
     ├── folder.yaml
+    ├── README.md              # the folder's docs, optional
     ├── get-order.yaml
     └── create-order.yaml
 ```
@@ -150,7 +152,7 @@ settings:
   tls:
     verify: true
     caCertPaths: []            # PEM files, relative to collection or absolute
-docs: ""
+# no `docs`: the collection's docs are README.md next to this file (decision 2026-12-18)
 ```
 ```yaml
 # orders/folder.yaml
@@ -1398,6 +1400,14 @@ Deviations from and clarifications of this plan, newest last.
   `aws-secret-sources.json` and wins over the file's source and over a keychain value. The file can stay at
   `secret: true` (each developer brings their own) or hold a shared default. Chosen over per-user files in the
   repo, which would put everyone's key ids into git.
+- **2026-12-18 (feedback) Collection and folder docs are `README.md` files** (were `docs:` in `collection.yaml` /
+  `folder.yaml`), so git hosts show them next to the requests. Reading prefers `README.md` and still accepts an
+  old `docs:`; the next save writes `README.md` and drops `docs:` (no bulk migration, so diffs only touch what the
+  user edits). A README is rewritten only when its text changed (it keeps its bytes otherwise), and emptying the
+  docs in Frida deletes it. Creating or importing a collection never deletes or overwrites an existing README
+  (the folder may be a repo with its own). Requests keep `docs:` in their file (a request is one file). The Docs
+  tab got a Markdown preview (`react-markdown` + `remark-gfm`, raw HTML not rendered, links open in the browser
+  through the `open_link` command, which only allows http(s) and mailto).
 - **2026-12-18 (feedback) Frida runs `aws sso login` on request** (was: never, only a copy button). An expired SSO
   session now shows **Log in** next to the command, in the response pane and in the AWS source dialog's Test. It
   runs the AWS CLI's `aws sso login --profile X` (no shell, the profile as its own argument), which opens the

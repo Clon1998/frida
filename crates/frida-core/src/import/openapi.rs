@@ -131,7 +131,7 @@ pub fn write_plan(dir: &Path, plan: &ImportPlan) -> Result<()> {
         id: created.id,
         ..plan.collection.clone()
     };
-    storage::save_collection(dir, &collection)?;
+    storage::save_new_collection(dir, &collection)?;
 
     storage::create_environment(dir, &plan.environment.name)?;
     storage::save_environment(dir, &plan.environment.name, &plan.environment)?;
@@ -149,7 +149,7 @@ fn write_folders(dir: &Path, parent: &str, folders: &[PlannedFolder]) -> Result<
         if !planned.folder.docs.is_empty() {
             let mut folder = storage::read_folder(dir, &rel)?;
             folder.docs = planned.folder.docs.clone();
-            storage::save_folder(dir, &rel, &folder)?;
+            storage::save_new_folder(dir, &rel, &folder)?;
         }
         for request in &planned.requests {
             storage::create_request(dir, &rel, request)?;

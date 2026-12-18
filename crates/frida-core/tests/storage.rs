@@ -462,3 +462,85 @@ fn cloned_folders_are_recognized_as_workspace_or_collections() {
     create_workspace(dir, "Team").unwrap();
     assert_eq!(find_content(dir), FolderContent::Workspace);
 }
+
+#[test]
+fn docs_live_in_readme_files_and_old_yaml_docs_move_there_on_save() {
+    let col = new_collection();
+    let dir = col.path();
+    // An older collection kept its docs in the YAML.
+    let yaml = std::fs::read_to_string(dir.join("collection.yaml")).unwrap();
+    std::fs::write(
+        dir.join("collection.yaml"),
+        format!("{yaml}docs: Old docs\n"),
+    )
+    .unwrap();
+    let mut collection = storage::load_collection(dir).unwrap();
+    assert_eq!(collection.docs, "Old docs");
+
+    // Saving moves them to README.md and out of the YAML.
+    collection.docs = "# Orders API\n\nHow to use it.\n".into();
+    storage::save_collection(dir, &collection).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(dir.join("README.md")).unwrap(),
+        "# Orders API\n\nHow to use it.\n"
+    );
+    let yaml = std::fs::read_to_string(dir.join("collection.yaml")).unwrap();
+    assert!(!yaml.contains("docs"), "{yaml}");
+    assert_eq!(storage::load_collection(dir).unwrap().docs, collection.docs);
+
+    // A README written elsewhere (Windows line endings) keeps its bytes when other fields change.
+    std::fs::write(dir.join("README.md"), "Line one\r\nLine two\r\n").unwrap();
+    let mut collection = storage::load_collection(dir).unwrap();
+    collection.name = "Renamed".into();
+    storage::save_collection(dir, &collection).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(dir.join("README.md")).unwrap(),
+        "Line one\r\nLine two\r\n"
+    );
+
+    // Clearing the docs in Frida deletes the README.
+    collection.docs.clear();
+    storage::save_collection(dir, &collection).unwrap();
+    assert!(!dir.join("README.md").exists());
+}
+
+#[test]
+fn folders_have_readme_docs_too() {
+    let col = new_collection();
+    let root = col.path();
+    let rel = storage::create_folder(root, "", "Orders").unwrap();
+    let mut folder = storage::read_folder(root, &rel).unwrap();
+    folder.docs = "Everything about orders.".into();
+    storage::save_folder(root, &rel, &folder).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(root.join(&rel).join("README.md")).unwrap(),
+        "Everything about orders."
+    );
+    let yaml = std::fs::read_to_string(root.join(&rel).join("folder.yaml")).unwrap();
+    assert!(!yaml.contains("docs"), "{yaml}");
+    assert_eq!(
+        storage::read_folder(root, &rel).unwrap().docs,
+        "Everything about orders."
+    );
+    // The tree doesn't list README.md as a request.
+    assert_eq!(outline(root), vec!["orders/"]);
+}
+
+#[test]
+fn a_new_collection_in_a_repo_keeps_the_repos_readme() {
+    let repo = tempfile::tempdir().unwrap();
+    std::fs::write(repo.path().join("README.md"), "# The service\n").unwrap();
+    storage::create_collection(repo.path(), "Service API").unwrap();
+    let collection = storage::load_collection(repo.path()).unwrap();
+    assert_eq!(collection.docs, "# The service\n");
+    // An import writes empty docs: the README stays.
+    let empty = frida_core::model::Collection {
+        docs: String::new(),
+        ..collection
+    };
+    storage::save_new_collection(repo.path(), &empty).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join("README.md")).unwrap(),
+        "# The service\n"
+    );
+}

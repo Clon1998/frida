@@ -13,12 +13,14 @@ my-workspace/
 └── collections/
     └── orders-api/
         ├── collection.yaml       # id, name, shared headers/auth/vars/scripts/settings
+        ├── README.md             # the collection's docs (Markdown), optional
         ├── environments/         # this collection's environments
         │   ├── dev.yaml
         │   └── prod.yaml
         ├── get-health.yaml       # a request
         └── orders/
             ├── folder.yaml       # folder name, order and shared settings
+            ├── README.md         # the folder's docs, optional
             ├── get-order.yaml
             └── create-order.yaml
 ```
@@ -76,8 +78,11 @@ settings:
 docs: ""
 ```
 
-Collections and folders use the same fields for `headers`, `auth`, `vars`, `scripts`, `tests`, `settings` and
-`docs`; everything below them inherits those.
+Collections and folders use the same fields for `headers`, `auth`, `vars`, `scripts`, `tests` and `settings`;
+everything below them inherits those. Their docs are a `README.md` next to `collection.yaml` / `folder.yaml`, so
+GitHub and GitLab show them when you browse the repo. (Older files had `docs:` in the YAML; Frida still reads it
+and moves it to `README.md` the next time you save that collection or folder.) A request's docs stay in its file
+as `docs:`.
 
 ## An environment
 

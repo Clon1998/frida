@@ -9,12 +9,12 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use super::paths::{
-    COLLECTION_FILE, ENVIRONMENTS_DIR, EntryKind, FOLDER_FILE, YAML_EXT, rel_join, rel_parent,
-    resolve, to_rel, unique_name,
+    COLLECTION_FILE, ENVIRONMENTS_DIR, EntryKind, FOLDER_FILE, README_FILE, YAML_EXT, rel_join,
+    rel_parent, resolve, to_rel, unique_name,
 };
 use crate::error::{CoreError, Result};
 use crate::model::{Collection, Folder, Request};
-use crate::yaml::{read_yaml, write_yaml};
+use crate::yaml::{read_yaml, write_text, write_yaml};
 
 /// One entry in the sidebar tree.
 ///
@@ -67,18 +67,75 @@ pub fn create_collection(dir: &Path, name: &str) -> Result<Collection> {
         return Err(CoreError::AlreadyExists { path: file });
     }
     let collection = Collection::new(name);
-    write_yaml(&file, &collection)?;
+    // The folder may be an existing repo with its own README.md: only the YAML is written.
+    write_yaml(&file, &without_docs(&collection)?)?;
     let envs = dir.join(ENVIRONMENTS_DIR);
     std::fs::create_dir_all(&envs).map_err(|e| CoreError::io(&envs, e))?;
     Ok(collection)
 }
 
+/// Reads `collection.yaml`, with the docs from `README.md` (see [`read_docs`]).
 pub fn load_collection(dir: &Path) -> Result<Collection> {
-    read_yaml(&dir.join(COLLECTION_FILE))
+    let mut collection: Collection = read_yaml(&dir.join(COLLECTION_FILE))?;
+    collection.docs = read_docs(dir, std::mem::take(&mut collection.docs))?;
+    Ok(collection)
 }
 
+/// Writes `collection.yaml`, and the docs to `README.md` (see [`write_docs`]). For a collection
+/// read with [`load_collection`]: empty docs delete `README.md`.
 pub fn save_collection(dir: &Path, collection: &Collection) -> Result<()> {
-    write_yaml(&dir.join(COLLECTION_FILE), collection)
+    write_yaml(&dir.join(COLLECTION_FILE), &without_docs(collection)?)?;
+    write_docs(dir, &collection.docs, true)
+}
+
+/// [`save_collection`] for a collection that was just created (an import): empty docs leave
+/// an existing `README.md` alone, since the folder may be an existing repo with its own README.
+pub fn save_new_collection(dir: &Path, collection: &Collection) -> Result<()> {
+    write_yaml(&dir.join(COLLECTION_FILE), &without_docs(collection)?)?;
+    write_docs(dir, &collection.docs, false)
+}
+
+/// The docs of the collection or folder in `dir`: `README.md` when there is one, otherwise
+/// what older files kept in their YAML (`docs:`, before 2026-12-18). The next save moves
+/// those to `README.md`, so files are migrated only when the user changes them.
+fn read_docs(dir: &Path, from_yaml: String) -> Result<String> {
+    let readme = dir.join(README_FILE);
+    if readme.is_file() {
+        std::fs::read_to_string(&readme).map_err(|e| CoreError::io(&readme, e))
+    } else {
+        Ok(from_yaml)
+    }
+}
+
+/// Writes the docs to `README.md` in `dir`, only when they changed (a README written by hand
+/// or another tool keeps its exact bytes). Empty docs delete the file when `delete_when_empty`
+/// (the user cleared the docs they had loaded), otherwise they leave it alone.
+fn write_docs(dir: &Path, docs: &str, delete_when_empty: bool) -> Result<()> {
+    let readme = dir.join(README_FILE);
+    let current = std::fs::read_to_string(&readme).ok();
+    if docs.is_empty() {
+        if current.is_some() && delete_when_empty {
+            std::fs::remove_file(&readme).map_err(|e| CoreError::io(&readme, e))?;
+        }
+        Ok(())
+    } else if current.as_deref() == Some(docs) {
+        Ok(())
+    } else {
+        write_text(&readme, docs)
+    }
+}
+
+/// `value` as a tree without its `docs` field, for the YAML file: the docs live in
+/// `README.md`. Goes through `serde_json::Value`, whose maps keep the field order (the
+/// workspace enables serde_json's `preserve_order`), so the YAML looks as before.
+fn without_docs<T: Serialize>(value: &T) -> Result<serde_json::Value> {
+    let mut tree =
+        serde_json::to_value(value).map_err(|e| CoreError::InvalidInput(e.to_string()))?;
+    if let Some(map) = tree.as_object_mut() {
+        // `shift_remove` keeps the order of the other keys (`remove` may swap the last one in).
+        map.shift_remove("docs");
+    }
+    Ok(tree)
 }
 
 /// Reads the whole request/folder tree of a collection, sorted by `seq`.
@@ -178,12 +235,27 @@ pub fn load_folder_chain(root: &Path, rel: &str) -> Result<Vec<(String, Folder)>
     Ok(chain)
 }
 
+/// Reads `folder.yaml`, with the docs from the folder's `README.md` (see [`read_docs`]).
 pub fn read_folder(root: &Path, rel: &str) -> Result<Folder> {
-    read_yaml(&existing(root, rel)?.join(FOLDER_FILE))
+    let dir = existing(root, rel)?;
+    let mut folder: Folder = read_yaml(&dir.join(FOLDER_FILE))?;
+    folder.docs = read_docs(&dir, std::mem::take(&mut folder.docs))?;
+    Ok(folder)
 }
 
+/// Writes `folder.yaml`, and the docs to the folder's `README.md` (see [`write_docs`]). For a
+/// folder read with [`read_folder`]: empty docs delete `README.md`.
 pub fn save_folder(root: &Path, rel: &str, folder: &Folder) -> Result<()> {
-    write_yaml(&resolve(root, rel)?.join(FOLDER_FILE), folder)
+    let dir = resolve(root, rel)?;
+    write_yaml(&dir.join(FOLDER_FILE), &without_docs(folder)?)?;
+    write_docs(&dir, &folder.docs, true)
+}
+
+/// [`save_folder`] for a folder that was just created: empty docs never delete a `README.md`.
+pub fn save_new_folder(root: &Path, rel: &str, folder: &Folder) -> Result<()> {
+    let dir = resolve(root, rel)?;
+    write_yaml(&dir.join(FOLDER_FILE), &without_docs(folder)?)?;
+    write_docs(&dir, &folder.docs, false)
 }
 
 /// Creates a new request in the folder `parent` (`""` = collection root), placed last.
@@ -205,7 +277,7 @@ pub fn create_folder(root: &Path, parent: &str, name: &str) -> Result<String> {
     let mut folder = Folder::new(name);
     folder.seq = next_seq(root, parent)?;
     let rel = rel_join(parent, &dir_name);
-    save_folder(root, &rel, &folder)?;
+    save_new_folder(root, &rel, &folder)?;
     Ok(rel)
 }
 

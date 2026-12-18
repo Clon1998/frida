@@ -241,7 +241,7 @@ fn plan(dir: &Path, from_zip: bool) -> Result<BrunoPlan> {
 /// Writes `plan` as a new collection in `target`.
 pub fn write_bruno_plan(target: &Path, plan: &BrunoPlan) -> Result<()> {
     let created = storage::create_collection(target, &plan.collection.name)?;
-    storage::save_collection(
+    storage::save_new_collection(
         target,
         &Collection {
             id: created.id,
@@ -265,7 +265,7 @@ fn write_dir(root: &Path, rel: &str, dir: &PlannedDir) -> Result<()> {
                 let Some(planned) = &sub.folder else { continue };
                 let sub_rel = storage::create_folder(root, rel, &planned.name)?;
                 let created = storage::read_folder(root, &sub_rel)?;
-                storage::save_folder(
+                storage::save_new_folder(
                     root,
                     &sub_rel,
                     &Folder {
