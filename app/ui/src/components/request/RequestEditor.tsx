@@ -18,6 +18,7 @@ import { queryParamsFromUrl, syncPathParams, urlWithQueryParams } from "@/lib/ur
 import { type RequestTab, useTabs } from "@/stores/tabs";
 import { ConflictBanner } from "@/components/doc/ConflictBanner";
 import { AuthEditor } from "@/components/doc/AuthEditor";
+import { DocsSection } from "@/components/doc/Markdown";
 import { ScriptsSection, TestsNote, TextSection, VarsSection } from "@/components/doc/sections";
 import type { Auth } from "@/bindings";
 import { BodyEditor } from "./BodyEditor";
@@ -232,8 +233,9 @@ export function RequestEditor({ dir, tab }: RequestEditorProps) {
             </TabsContent>
 
             <TabsContent value="docs" className="min-h-0 p-3">
-              <TextSection
+              <DocsSection
                 value={request.docs}
+                note="Markdown, saved in the request file."
                 onChange={(docs) => update((r) => ({ ...r, docs }))}
               />
             </TabsContent>

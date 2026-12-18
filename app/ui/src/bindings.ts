@@ -42,6 +42,11 @@ export const commands = {
 	 */
 	listSnippets: () => __TAURI_INVOKE<Snippet[]>("list_snippets"),
 	/**
+	 *  Opens a link from rendered docs (a README) in the system browser or mail app. Only
+	 *  `http(s)` and `mailto` links: anything else (`file:`, custom schemes) could start programs.
+	 */
+	openLink: (url: string) => typedError<null, ApiError>(__TAURI_INVOKE("open_link", { url })),
+	/**
 	 *  Saves the Settings dialog and applies it right away (git program, AWS). Values out of range
 	 *  are corrected; returns what was saved.
 	 */

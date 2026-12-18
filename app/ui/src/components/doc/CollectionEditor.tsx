@@ -18,6 +18,7 @@ import { ConflictBanner } from "./ConflictBanner";
 import { CookiesSection } from "./CookiesSection";
 import type { Auth } from "@/bindings";
 import { AuthEditor } from "./AuthEditor";
+import { DocsSection } from "./Markdown";
 import { ScriptsSection, TestsNote, TextSection, VarsSection } from "./sections";
 
 /**
@@ -159,8 +160,14 @@ export function CollectionEditor({ dir, tab }: { dir: string; tab: CollectionTab
             />
           </TabsContent>
           <TabsContent value="docs" className="min-h-0 p-3">
-            <TextSection
+            <DocsSection
               value={collection.docs}
+              note={
+                <>
+                  Markdown, saved as <code>README.md</code> in the collection folder, so git hosts
+                  show it too.
+                </>
+              }
               onChange={(docs) => update((c) => ({ ...c, docs }))}
             />
           </TabsContent>

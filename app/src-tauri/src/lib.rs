@@ -60,6 +60,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             update::cancel_update,
             app::get_settings,
             app::list_snippets,
+            app::open_link,
             app::save_preferences,
             app::set_proxy_password,
             app::has_proxy_password,

@@ -163,3 +163,22 @@ pub async fn save_drafts(
     let local = state.local.clone();
     blocking(move || Ok(local.save_drafts(&collection_id, &drafts)?)).await
 }
+
+/// Opens a link from rendered docs (a README) in the system browser or mail app. Only
+/// `http(s)` and `mailto` links: anything else (`file:`, custom schemes) could start programs.
+#[tauri::command]
+#[specta::specta]
+pub fn open_link(url: String) -> ApiResult<()> {
+    let lower = url.trim().to_lowercase();
+    if !["https://", "http://", "mailto:"]
+        .iter()
+        .any(|scheme| lower.starts_with(scheme))
+    {
+        return Err(ApiError::new(
+            ErrorCode::InvalidInput,
+            format!("Frida only opens web and mail links, not {url:?}"),
+        ));
+    }
+    tauri_plugin_opener::open_url(url.trim(), None::<&str>)
+        .map_err(|e| ApiError::new(ErrorCode::Io, format!("could not open the link: {e}")))
+}

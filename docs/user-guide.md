@@ -33,6 +33,11 @@ Workspace                 frida-workspace.yaml + global environments
 Click a request to open it in a tab. Click a folder, or the gear next to a collection's name, to open its settings
 as a tab. Each collection has its own set of tabs, which come back the next time you open it.
 
+Every collection, folder and request has a **Docs** tab: Markdown with an **Edit** and a **Preview** view (tables,
+task lists and links like on GitHub; links open in your browser). A collection's or folder's docs are its
+`README.md`, so they show up when you browse the repo on GitHub or GitLab, and a README you write outside Frida
+shows up in the tab.
+
 ## Sending requests
 
 - Pick a method (custom ones such as `PROPFIND` work), type the URL and press **Cmd/Ctrl+Enter** or Enter in the

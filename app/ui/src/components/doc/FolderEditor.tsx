@@ -9,6 +9,7 @@ import { useInspection } from "@/components/inspector/useInspection";
 import { ConflictBanner } from "./ConflictBanner";
 import type { Auth } from "@/bindings";
 import { AuthEditor } from "./AuthEditor";
+import { DocsSection } from "./Markdown";
 import { ScriptsSection, TestsNote, TextSection, VarsSection } from "./sections";
 
 /** Folder settings, opened as a tab: inherited by every request in the folder. */
@@ -72,7 +73,15 @@ export function FolderEditor({ dir, tab }: { dir: string; tab: FolderTab }) {
             />
           </TabsContent>
           <TabsContent value="docs" className="min-h-0 p-3">
-            <TextSection value={folder.docs} onChange={(docs) => update((f) => ({ ...f, docs }))} />
+            <DocsSection
+              value={folder.docs}
+              note={
+                <>
+                  Markdown, saved as <code>README.md</code> in the folder.
+                </>
+              }
+              onChange={(docs) => update((f) => ({ ...f, docs }))}
+            />
           </TabsContent>
           <TabsContent value="settings" className="overflow-auto p-3">
             <label className="flex max-w-xs flex-col gap-1.5 text-sm">
