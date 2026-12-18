@@ -43,9 +43,9 @@ const TEXTS: Record<
   bruno: {
     title: "Import Bruno collection",
     intro:
-      "Creates a new collection from a Bruno collection folder (.bru files or the YAML format). The Bruno files are not changed.",
+      "Creates a new collection from a Bruno collection folder (.bru files or the YAML format) or Bruno's collection zip. The Bruno files are not changed.",
     choose: "Choose folder…",
-    dropHint: "or drop the folder here",
+    dropHint: "or drop the folder or .zip here",
   },
 };
 
@@ -124,11 +124,20 @@ function ImportFlow({
     await preview(file, grouping);
   };
 
+  /** Bruno only: the zip of "Share → Bruno Collection (ZIP)". */
+  const pickZip = async () => {
+    const file = await open({
+      title: "Choose the Bruno collection zip",
+      filters: [{ name: "Bruno collection zip", extensions: ["zip"] }],
+    });
+    if (typeof file === "string") await preview(file, grouping);
+  };
+
   /** A file or folder dragged onto the window: the same as choosing it. */
   const dropFile = (paths: string[]) => {
     const [file] = paths;
     if (paths.length !== 1 || !file) {
-      setError(`Drop a single ${kind === "openapi" ? "file" : "folder"}.`);
+      setError(`Drop a single ${kind === "openapi" ? "file" : "folder or .zip"}.`);
       return;
     }
     if (kind === "openapi" && dropKindOf(file) !== "openapi") {
@@ -173,6 +182,15 @@ function ImportFlow({
           onChoose={() => void pickFile()}
           onDrop={dropFile}
         />
+      )}
+
+      {step.kind === "pick" && kind === "bruno" && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-muted-foreground">or a collection exported as a zip</span>
+          <Button variant="outline" size="sm" disabled={loading} onClick={() => void pickZip()}>
+            Choose .zip…
+          </Button>
+        </div>
       )}
 
       {step.kind === "pick" && kind === "openapi" && (

@@ -420,7 +420,9 @@ UI requirements:
 - Show an import summary listing counts and warnings.
 
 ### 11.2 Bruno import
-- Input is a Bruno collection folder (`bruno.json`, `collection.bru`, `folder.bru`, `*.bru`, `environments/*.bru`).
+- Input is a Bruno collection folder (`bruno.json`, `collection.bru`, `folder.bru`, `*.bru`, `environments/*.bru`),
+  or Bruno's collection zip (a plain copy of that folder, at the zip's root or in one top folder; unpacked into a
+  temporary folder with the same checks as Frida archives). Bruno's single-file YAML bundle is not supported yet.
 - Write a parser for the `.bru` block format: `meta`, `get/post/...`, `params:query`, `params:path`, `headers`, `body:*`, `auth:*`, `vars:pre-request`, `vars:post-response`, `script:pre-request`, `script:post-response`, `tests`, `docs`, `assert`, `settings`.
 - Also check whether current Bruno versions use an additional YAML-based format. If so, support it too.
 - Map everything to Frida's YAML. Bruno `assert` blocks are kept as a comment in `tests` with a warning, since declarative assertions come later.

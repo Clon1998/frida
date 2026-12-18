@@ -61,6 +61,14 @@ pub async fn preview_archive(file: String) -> ApiResult<ArchiveSummary> {
     blocking(move || Ok(archive::preview_archive(Path::new(&file))?)).await
 }
 
+/// Whether the zip at `file` is a Frida archive; otherwise it may be a Bruno collection zip.
+/// Used to route a dropped `.zip` to the right import dialog.
+#[tauri::command]
+#[specta::specta]
+pub async fn is_frida_archive(file: String) -> ApiResult<bool> {
+    blocking(move || Ok(archive::is_frida_archive(Path::new(&file))?)).await
+}
+
 /// The result of an import, plus the refreshed workspace when one is open.
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]

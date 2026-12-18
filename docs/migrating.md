@@ -6,7 +6,8 @@ What carries over, what doesn't, and how the concepts map.
 
 Frida's concepts come from Bruno, so most things carry over directly.
 
-1. **Import → Bruno collection…** in the collection menu, then pick the Bruno collection folder. Both the `.bru` format and
+1. **Import → Bruno collection…** in the collection menu, then pick the Bruno collection folder, or the `.zip` from
+   Bruno's **Share → Bruno Collection (ZIP)** (you can also drop either onto the window). Both the `.bru` format and
    Bruno's YAML format are read; the Bruno folder itself is only read, never changed.
 2. You get a summary first. Requests, folders, headers, auth, variables, environments, scripts, tests and docs are
    converted. Bruno's `assert` blocks become tests.

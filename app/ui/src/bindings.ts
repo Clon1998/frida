@@ -93,6 +93,11 @@ export const commands = {
 	/**  What the archive at `file` contains, without importing it. */
 	previewArchive: (file: string) => typedError<ArchiveSummary, ApiError>(__TAURI_INVOKE("preview_archive", { file })),
 	/**
+	 *  Whether the zip at `file` is a Frida archive; otherwise it may be a Bruno collection zip.
+	 *  Used to route a dropped `.zip` to the right import dialog.
+	 */
+	isFridaArchive: (file: string) => typedError<boolean, ApiError>(__TAURI_INVOKE("is_frida_archive", { file })),
+	/**
 	 *  Imports the archive at `file` into `target`. A new workspace (`target.kind == "workspace"`)
 	 *  is not opened here; the UI opens it afterwards.
 	 */
@@ -159,7 +164,10 @@ export const commands = {
 	gitClone: (url: string, parent: string) => typedError<Cloned, ApiError>(__TAURI_INVOKE("git_clone", { url, parent })),
 	/**  The folder name a clone of `url` gets, for the dialog's preview (`None`: no valid name). */
 	gitRepoName: (url: string) => __TAURI_INVOKE<string | null>("git_repo_name", { url }),
-	/**  What importing the Bruno collection in `dir` (`.bru` or YAML format) would create. */
+	/**
+	 *  What importing the Bruno collection in `dir` (`.bru` or YAML format, a folder or Bruno's
+	 *  collection zip) would create.
+	 */
 	previewBruno: (dir: string) => typedError<ImportSummary, ApiError>(__TAURI_INVOKE("preview_bruno", { dir })),
 	/**
 	 *  Imports the Bruno collection in `source` as a new collection, in `target` or by default in

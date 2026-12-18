@@ -241,7 +241,8 @@ fn imported(
     })
 }
 
-/// What importing the Bruno collection in `dir` (`.bru` or YAML format) would create.
+/// What importing the Bruno collection in `dir` (`.bru` or YAML format, a folder or Bruno's
+/// collection zip) would create.
 #[tauri::command]
 #[specta::specta]
 pub async fn preview_bruno(dir: String) -> ApiResult<ImportSummary> {

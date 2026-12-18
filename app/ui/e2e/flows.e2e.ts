@@ -289,6 +289,13 @@ test("dropping a file onto the window opens the matching import", async ({ app }
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toHaveCount(0);
 
+  // Bruno's collection zip goes to the Bruno import, not the Frida archive import.
+  await dropFiles(app, ["/Users/me/shop-bruno.zip"]);
+  await expect(dialog.getByRole("heading", { name: "Import Bruno collection" })).toBeVisible();
+  await expect(dialog).toContainText("/Users/me/shop-bruno.zip");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+
   await dropFiles(app, ["/Users/me/notes.txt"]);
   await expectErrorToast(app, "can't import this file");
 });

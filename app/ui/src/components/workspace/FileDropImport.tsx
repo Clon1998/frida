@@ -1,5 +1,7 @@
 import { FileDown } from "lucide-react";
 import { toast } from "sonner";
+import { commands } from "@/bindings";
+import { toApiError, unwrap } from "@/lib/api";
 import { dropKindOf } from "@/lib/importDrop";
 import { useDialogs } from "@/stores/dialogs";
 import { useActiveCollection } from "@/stores/workspace";
@@ -21,8 +23,16 @@ export function FileDropImport() {
       }
       const kind = dropKindOf(path);
       const dialogs = useDialogs.getState();
-      if (kind === "archive") dialogs.openArchiveImport(dir, "", path);
-      else if (kind) dialogs.openCollectionImport(kind, path);
+      if (kind === "archive") {
+        // A `.zip` is a Frida archive or Bruno's collection zip: its contents tell.
+        void unwrap(commands.isFridaArchive(path))
+          .then((frida) =>
+            frida
+              ? dialogs.openArchiveImport(dir, "", path)
+              : dialogs.openCollectionImport("bruno", path),
+          )
+          .catch((e: unknown) => toast.error(toApiError(e).message));
+      } else if (kind) dialogs.openCollectionImport(kind, path);
       else
         toast.error("Frida can't import this file.", {
           description: IMPORTABLE,
@@ -48,4 +58,4 @@ export function FileDropImport() {
 }
 
 const IMPORTABLE =
-  "OpenAPI files (.yaml, .yml, .json), Bruno collection folders and Frida archives (.zip).";
+  "OpenAPI files (.yaml, .yml, .json), Bruno collections (folder or .zip) and Frida archives (.zip).";

@@ -210,3 +210,56 @@ async fn imported_collection_runs_end_to_end() {
         }
     }
 }
+
+/// Zips the fixture `name` like Bruno's "Share → Bruno Collection (ZIP)" does (the collection
+/// folder's files, as they are), below `prefix` (`""`: at the zip's root).
+fn zip_fixture(name: &str, prefix: &str, out: &Path) {
+    fn add(zip: &mut zip::ZipWriter<std::fs::File>, dir: &Path, rel: &str) {
+        let mut entries: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().collect();
+        entries.sort_by_key(|e| e.file_name());
+        for entry in entries {
+            let name = format!("{rel}{}", entry.file_name().to_string_lossy());
+            if entry.path().is_dir() {
+                add(zip, &entry.path(), &format!("{name}/"));
+            } else {
+                zip.start_file(name, zip::write::SimpleFileOptions::default())
+                    .unwrap();
+                std::io::Write::write_all(zip, &std::fs::read(entry.path()).unwrap()).unwrap();
+            }
+        }
+    }
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(out).unwrap());
+    add(&mut zip, &fixture(name), prefix);
+    // Finder adds this next to the top folder; it must not count as a second folder.
+    zip.start_file("__MACOSX/._x", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    zip.finish().unwrap();
+}
+
+#[test]
+fn bruno_collection_zips_import_like_the_folder() {
+    let tmp = tempfile::tempdir().unwrap();
+    for format in ["yml-collection", "shop"] {
+        let from_folder = map_bruno(&fixture(format)).unwrap();
+        for prefix in ["", "my-collection/"] {
+            let zip = tmp.path().join(format!("{format}.zip"));
+            zip_fixture(format, prefix, &zip);
+            let from_zip = map_bruno(&zip).unwrap();
+            assert_eq!(from_zip.collection.name, from_folder.collection.name);
+            assert_eq!(from_zip.summary.requests, from_folder.summary.requests);
+            assert_eq!(from_zip.summary.folders, from_folder.summary.folders);
+            assert_eq!(
+                from_zip.summary.environments,
+                from_folder.summary.environments
+            );
+        }
+    }
+
+    let not_bruno = tmp.path().join("other.zip");
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(&not_bruno).unwrap());
+    zip.start_file("readme.txt", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    zip.finish().unwrap();
+    let err = map_bruno(&not_bruno).unwrap_err().to_string();
+    assert!(err.contains("not a Bruno collection zip"), "{err}");
+}

@@ -1023,6 +1023,17 @@ const handlers: Record<string, (args: any) => unknown> = {
     secretsToFill: [],
     warnings: [],
   }),
+  preview_bruno: () => ({
+    collectionName: "Shop",
+    requests: 4,
+    folders: 2,
+    environments: 1,
+    baseUrl: "",
+    secretsToFill: [],
+    warnings: [],
+  }),
+  // A Frida archive unless the name says it is a Bruno collection zip.
+  is_frida_archive: ({ file }) => !String(file).includes("bruno"),
   // The file dialogs: the tests can't click through a native dialog, so they get fixed paths.
   preview_archive: () => archiveSummary,
   import_archive: ({ target }) => {

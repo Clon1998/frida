@@ -80,6 +80,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             workspace::remove_collection,
             archive::export_archive,
             archive::preview_archive,
+            archive::is_frida_archive,
             archive::import_archive,
             workspace::forget_workspace,
             workspace::pin_workspace,

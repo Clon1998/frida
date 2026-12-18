@@ -431,6 +431,43 @@ fn require(contents: &Contents, file: &str) -> Result<()> {
 /// are capped at [`MAX_TOTAL_BYTES`] in total).
 fn read_archive(path: &Path) -> Result<Contents> {
     let invalid = |message: String| CoreError::InvalidInput(message);
+    let mut manifest = None;
+    let mut files = Vec::new();
+    for (name, bytes) in read_zip(path)? {
+        if name == Path::new(MANIFEST_FILE) {
+            let text = String::from_utf8(bytes)
+                .map_err(|_| invalid("the archive's manifest is not text".into()))?;
+            // Not `from_yaml_str`: the manifest has `format`, not the `version` of Frida's files.
+            let parsed: Manifest = serde_saphyr::from_str(&text)
+                .map_err(|e| invalid(format!("the archive's manifest is invalid: {e}")))?;
+            manifest = Some(parsed);
+        } else if let Ok(rel) = name.strip_prefix(CONTENT_DIR) {
+            files.push((rel.to_path_buf(), bytes));
+        }
+        // Anything else (e.g. `__MACOSX/` from Finder's zip) is ignored.
+    }
+
+    let manifest = manifest.ok_or_else(|| {
+        invalid(format!(
+            "{} is not a Frida archive ({MANIFEST_FILE} is missing)",
+            path.display()
+        ))
+    })?;
+    if manifest.format != FORMAT {
+        return Err(CoreError::UnsupportedVersion {
+            path: path.to_path_buf(),
+            found: manifest.format,
+            supported: FORMAT,
+        });
+    }
+    Ok(Contents { manifest, files })
+}
+
+/// Reads every file of the zip at `path` into memory, defensively: entry names must be plain
+/// relative paths, symlinks are refused, and sizes are capped (see the module docs). Shared by
+/// Frida archives and Bruno's collection zips.
+pub(crate) fn read_zip(path: &Path) -> Result<Vec<(PathBuf, Vec<u8>)>> {
+    let invalid = |message: String| CoreError::InvalidInput(message);
     let file = File::open(path).map_err(|e| CoreError::io(path, e))?;
     let mut zip = ZipArchive::new(file)
         .map_err(|e| invalid(format!("{} is not a valid archive: {e}", path.display())))?;
@@ -438,7 +475,6 @@ fn read_archive(path: &Path) -> Result<Contents> {
         return Err(invalid("the archive has too many files".into()));
     }
 
-    let mut manifest = None;
     let mut files = Vec::new();
     let mut total = 0u64;
     for index in 0..zip.len() {
@@ -470,34 +506,25 @@ fn read_archive(path: &Path) -> Result<Contents> {
         if bytes.len() as u64 > MAX_ENTRY_BYTES || total > MAX_TOTAL_BYTES {
             return Err(invalid("the archive is too large".into()));
         }
-
-        if name == Path::new(MANIFEST_FILE) {
-            let text = String::from_utf8(bytes)
-                .map_err(|_| invalid("the archive's manifest is not text".into()))?;
-            // Not `from_yaml_str`: the manifest has `format`, not the `version` of Frida's files.
-            let parsed: Manifest = serde_saphyr::from_str(&text)
-                .map_err(|e| invalid(format!("the archive's manifest is invalid: {e}")))?;
-            manifest = Some(parsed);
-        } else if let Ok(rel) = name.strip_prefix(CONTENT_DIR) {
-            files.push((rel.to_path_buf(), bytes));
-        }
-        // Anything else (e.g. `__MACOSX/` from Finder's zip) is ignored.
+        files.push((name, bytes));
     }
+    Ok(files)
+}
 
-    let manifest = manifest.ok_or_else(|| {
-        invalid(format!(
-            "{} is not a Frida archive ({MANIFEST_FILE} is missing)",
-            path.display()
-        ))
+/// Unpacks the zip at `path` into the (empty) folder `dest`, with the checks of [`read_zip`].
+pub(crate) fn extract_zip(path: &Path, dest: &Path) -> Result<()> {
+    let files = read_zip(path)?;
+    write_files(dest, files.iter().map(|(p, b)| (p, b)))
+}
+
+/// Whether the zip at `path` is a Frida archive (it has [`MANIFEST_FILE`] at its root), as
+/// opposed to another zip such as a Bruno collection. Only the entry names are read.
+pub fn is_frida_archive(path: &Path) -> Result<bool> {
+    let file = File::open(path).map_err(|e| CoreError::io(path, e))?;
+    let zip = ZipArchive::new(file).map_err(|e| {
+        CoreError::InvalidInput(format!("{} is not a valid archive: {e}", path.display()))
     })?;
-    if manifest.format != FORMAT {
-        return Err(CoreError::UnsupportedVersion {
-            path: path.to_path_buf(),
-            found: manifest.format,
-            supported: FORMAT,
-        });
-    }
-    Ok(Contents { manifest, files })
+    Ok(zip.index_for_name(MANIFEST_FILE).is_some())
 }
 
 /// The entry's path if it is a plain relative path. The raw name is checked first, so

@@ -70,8 +70,73 @@ fn detect(dir: &Path) -> Result<Format> {
     }
 }
 
-/// Reads the Bruno collection in `dir` and plans the Frida collection.
-pub fn map_bruno(dir: &Path) -> Result<BrunoPlan> {
+/// A Bruno collection ready to read: a folder, or Bruno's collection zip ("Share → Bruno
+/// Collection (ZIP)", a plain copy of the collection folder) unpacked into a temporary folder.
+struct Opened {
+    dir: PathBuf,
+    from_zip: bool,
+    /// Owns the temporary folder: when `Opened` is dropped, `TempDir`'s `Drop` deletes it
+    /// (RAII, like try-with-resources in Java). The leading `_` says it is only kept alive.
+    _temp: Option<tempfile::TempDir>,
+}
+
+/// Opens `path`, a Bruno collection folder or a `.zip` of one.
+fn open_source(path: &Path) -> Result<Opened> {
+    if !path.is_file() {
+        return Ok(Opened {
+            dir: path.to_path_buf(),
+            from_zip: false,
+            _temp: None,
+        });
+    }
+    let temp = tempfile::Builder::new()
+        .prefix("frida-bruno-")
+        .tempdir()
+        .map_err(|e| CoreError::io(std::env::temp_dir(), e))?;
+    crate::archive::extract_zip(path, temp.path())?;
+    // Finder's zips carry resource forks in `__MACOSX/`; it must not become a folder.
+    let mac = temp.path().join("__MACOSX");
+    if mac.is_dir() {
+        std::fs::remove_dir_all(&mac).map_err(|e| CoreError::io(&mac, e))?;
+    }
+    let dir = collection_root(temp.path()).ok_or_else(|| {
+        CoreError::InvalidInput(format!(
+            "{} is not a Bruno collection zip (no bruno.json or opencollection.yml found)",
+            path.display()
+        ))
+    })?;
+    Ok(Opened {
+        dir,
+        from_zip: true,
+        _temp: Some(temp),
+    })
+}
+
+/// Where the collection sits in an unpacked zip: at its root, or in its only top folder.
+fn collection_root(dir: &Path) -> Option<PathBuf> {
+    if detect(dir).is_ok() {
+        return Some(dir.to_path_buf());
+    }
+    let folders: Vec<PathBuf> = list_dir(dir)
+        .ok()?
+        .into_iter()
+        .filter(|p| p.is_dir())
+        .collect();
+    match folders.as_slice() {
+        [only] if detect(only).is_ok() => Some(only.clone()),
+        _ => None,
+    }
+}
+
+/// Reads the Bruno collection in `source` (a folder or a Bruno collection zip) and plans the
+/// Frida collection.
+pub fn map_bruno(source: &Path) -> Result<BrunoPlan> {
+    let opened = open_source(source)?;
+    plan(&opened.dir, opened.from_zip)
+}
+
+/// [`map_bruno`] for the collection folder `dir`. `from_zip`: `dir` is a temporary folder.
+fn plan(dir: &Path, from_zip: bool) -> Result<BrunoPlan> {
     let format = detect(dir)?;
     let source = match format {
         Format::Bru => read_bru::read(dir)?,
@@ -79,6 +144,7 @@ pub fn map_bruno(dir: &Path) -> Result<BrunoPlan> {
     };
     let mut mapper = Mapper {
         source_dir: dir.to_path_buf(),
+        from_zip,
         warnings: source.warnings.clone(),
         requests: 0,
         folders: 0,
@@ -141,7 +207,13 @@ pub fn map_bruno(dir: &Path) -> Result<BrunoPlan> {
             mapper.graphql
         ));
     }
-    if mapper.files {
+    if mapper.files && from_zip {
+        mapper.warnings.push(
+            "File bodies and multipart files point to files in the Bruno collection; their \
+             paths were kept relative to it. Update them to point to the files."
+                .into(),
+        );
+    } else if mapper.files {
         mapper.warnings.push(format!(
             "File bodies and multipart files point to files in the Bruno collection ({}); \
              keep them there or update the paths.",
@@ -208,7 +280,7 @@ fn write_dir(root: &Path, rel: &str, dir: &PlannedDir) -> Result<()> {
     Ok(())
 }
 
-/// What importing the Bruno collection in `dir` would create.
+/// What importing the Bruno collection in `dir` (a folder or a zip of one) would create.
 pub fn preview_bruno_dir(dir: &Path) -> Result<ImportSummary> {
     Ok(map_bruno(dir)?.summary)
 }
@@ -246,6 +318,9 @@ struct MappedCommon {
 
 struct Mapper {
     source_dir: PathBuf,
+    /// The collection came from a zip, so `source_dir` is deleted after the import: file paths
+    /// stay relative instead of pointing into it.
+    from_zip: bool,
     warnings: Vec<String>,
     requests: u32,
     folders: u32,
@@ -417,7 +492,7 @@ impl Mapper {
     /// Bruno file paths are relative to the collection; make them absolute so they still work
     /// from the new collection.
     fn source_path(&self, path: &str) -> String {
-        if path.is_empty() || Path::new(path).is_absolute() {
+        if path.is_empty() || self.from_zip || Path::new(path).is_absolute() {
             path.to_string()
         } else {
             self.source_dir.join(path).to_string_lossy().to_string()
