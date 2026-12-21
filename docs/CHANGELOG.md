@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.0: Variables in place, AWS login, docs as README.md (2026-12-21)
+
+### What was built
+- Everything from **M27** below: edit `{{variables}}` right in their hover or the inspector, **Go to** where they are
+  defined, and **Log in to AWS** next to the environment picker when an SSO session has expired.
+- **Log in from errors**: an expired AWS SSO session shows **Log in** in the response pane, the AWS source dialog and
+  error messages; Frida runs `aws sso login` and tries again.
+- **Docs as `README.md`**: collection and folder docs are now a `README.md` next to `collection.yaml` /
+  `folder.yaml`, so git hosts show them. An old `docs:` field is still read and moves on the next save.
+- **Markdown preview**: the Docs tab has Edit and Preview; links open in the browser.
+- **Remove a collection** from its right-click menu, optionally deleting its folder.
+
 ## M27: Edit variables in place, AWS login up front (2026-12-21)
 
 ### What was built
