@@ -1,5 +1,29 @@
 # Changelog
 
+## M27: Edit variables in place, AWS login up front (2026-12-21)
+
+### What was built
+- **Log in to AWS** next to the environment picker, shown when a profile the active environments need has no valid
+  SSO session. It checks all of them (several environments, account aliases, per-value profiles) and lists which
+  secrets each one serves. AWS error toasts get a **Log in** action as well.
+- **Edit and Go to on hover**: `{{var}}` tooltips can change a value where it is defined, open that place with the
+  row highlighted, or add an undefined variable.
+- **An editable inspector**: edit (keychain secrets too), go to and add from the variables drawer; shadowed values
+  link to their place.
+
+### Rust things worth understanding in this milestone
+1. **Default methods on traits** (`crates/frida-secrets/src/aws.rs`, `SecretFetcher::check_login`). The trait got
+   a new method with a body, so the test fakes didn't have to change: like a Java `default` interface method.
+2. **A trait must be in scope to call its methods** (`SdkFetcher::check_login`, `use …::ProvideCredentials`).
+   `provider.provide_credentials()` doesn't compile without the `use`, even though `provider` has the method.
+   Java has no equivalent; it's how Rust keeps extension methods from clashing.
+3. **`JoinSet` and `Arc` clones for parallel work** (`app/src-tauri/src/commands/env.rs`, `aws_login_status`). Each
+   spawned task must own its data (`'static`), so it gets its own `Arc` clone of the AWS client instead of a borrow
+   of the Tauri state, like handing each `ExecutorService` task its own reference.
+4. **Returning borrowed data with a named lifetime** (`crates/frida-core/src/secrets.rs`, `aws_profile_for<'a>`).
+   The returned `&'a str` points into the `AwsProfiles` maps, not into the arguments `name` or `env_name`; the
+   lifetime says so, which lets the caller keep it after those are gone.
+
 ## 0.10.1: Fixes (2026-12-18)
 
 ### What was built

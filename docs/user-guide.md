@@ -81,7 +81,12 @@ When the same name is defined in several places, the highest layer wins:
 | 6 | Global environment | The active global (workspace) environment |
 
 The **variables inspector** (the drawer on the right of a request) lists every variable the request uses, its
-resolved value, the layer it came from and the values it shadowed. "Edit" jumps to the defining layer.
+resolved value, the layer it came from and the values it shadowed. The pencil changes a value where it is defined
+(a secret from the keychain too); the arrow opens that place and highlights the row. A variable that isn't defined
+yet can be added to the active environment, the request, the collection or the global environment.
+
+Hovering `{{name}}` in any field shows its value and source, with the same **Edit** (not for secrets), **Go to**
+and **Add variable**. Changes are saved right away, unless that place has unsaved edits open; then they join them.
 
 Some names are always available:
 
@@ -138,9 +143,11 @@ Frida asks which AWS profile to use for an environment the first time it needs o
 machine, because profile names differ between people. A secret can instead name an **account alias** (e.g.
 `shared-services`) when it lives in another AWS account than the environment's other secrets. The alias is saved in
 the file for everyone; each person picks the profile for it once (Frida asks, and Settings → AWS → Accounts lists
-them). Values are cached in memory for 15 minutes (Settings → AWS). If an SSO session has expired, the error has a
-**Log in** button that runs `aws sso login --profile …` for you (it opens the browser) and then tries again; if
-access is denied, it names the IAM permission that's missing.
+them). Values are cached in memory for 15 minutes (Settings → AWS). When an SSO session used by the active
+environments has expired, **Log in to AWS** appears next to the environment picker; its menu lists each profile and
+the secrets that need it. Logging in runs `aws sso login --profile …` for you (it opens the browser). Errors about an
+expired session have a **Log in** button too, and the response pane sends again after it. If access is denied, the
+error names the IAM permission that's missing.
 Setup, several accounts and an example IAM policy: [Secrets from AWS](https://clon1998.github.io/frida/how-to/aws/).
 
 ## Auth

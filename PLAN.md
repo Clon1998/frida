@@ -968,6 +968,24 @@ Playwright (configure each type in the dialog, test and pick a field, per-value 
 accounts (an ARN in another region, a JSON field, two profiles in one environment).
 *Status 2026-12-17: built; the manual check with real accounts is open.*
 
+### M27: Edit variables in place, AWS login up front (feedback round 10)
+- [x] **Log in to AWS** next to the environment picker when a profile that the active environments read secrets
+  with has no valid SSO session. It checks every such profile (environment profile, account aliases, per-value
+  profiles, global and collection environment) by asking the SDK for credentials only, on environment changes,
+  window focus and every 5 minutes. The menu lists each profile with the environments and secrets that use it.
+- [x] Every AWS error toast for an expired session (runner, Get new token, …) has a **Log in** action.
+- [x] Hovering `{{var}}`: **Edit** (plain values) opens a small form at the variable and saves it where it is
+  defined; **Go to** opens that place (request/folder/collection Vars, environment Variables or Secrets) and
+  flashes the row; an undefined variable can be **added** to the active environment, the request, the collection
+  or the global environment.
+- [x] The inspector: edit (keychain secrets too, typed hidden), go to, add; shadowed definitions link to their place.
+- [x] Saved right away, unless the place has unsaved edits open: then the change joins them. A value kept only on
+  this machine stays local; a secret from AWS is not edited here (go to its source).
+
+**Acceptance:** `frida-secrets` (credential check errors), `frida-core` (`aws_profiles_in_use`), Vitest
+`lib/varTargets.test.ts`, Playwright `e2e/variables.e2e.ts` (hover edit/cancel, add, go to, inspector, AWS login).
+*Status 2026-12-21: built; a manual check with real SSO profiles is open.*
+
 ### Later (backlog, not scheduled)
 - Declarative assertions (Bruno `assert` style).
 - OpenAPI re-sync that preserves user edits.
@@ -1415,6 +1433,13 @@ Deviations from and clarifications of this plan, newest last.
   (`aws-sdk-ssooidc`), which would mean reimplementing the CLI's token cache. The CLI is looked up on the PATH and
   in Homebrew's and the AWS installer's folders, since apps started from the Dock get a short PATH. Also, the SSO
   portal's "UnauthorizedException: Session token not found or invalid" now counts as an expired session.
+
+- **2026-12-21 (M27) The login check asks AWS for credentials, not for the token file.** Reading
+  `~/.aws/sso/cache` can't tell whether an expired access token still refreshes (sso-session profiles), so it
+  would nag hourly. `provide_credentials()` for the profile is the real answer, costs one SSO portal call per
+  profile, and never reads a secret. A failed check for another reason (offline) doesn't show the button.
+- **2026-12-21 (M27) In-place edits save right away** (like Postman and Bruno), except into a place with unsaved
+  edits, where they join the draft so the tab and the file can't disagree.
 
 ## 17. Testing strategy
 
