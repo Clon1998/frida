@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { bulkToRows, rowsToBulk } from "@/lib/bulk";
 import type { Complete } from "@/lib/model";
 import { CellInput, GridCell, GridRow, GridTable, VarCellInput } from "./GridTable";
+import { useRowHighlight } from "./useRowHighlight";
 import { useRowIds } from "./useRowIds";
 
 type KeyValue = Complete<RawKeyValue>;
@@ -17,6 +18,8 @@ interface KeyValueTableProps {
   onChange: (rows: KeyValue[]) => void;
   namePlaceholder?: string;
   valuePlaceholder?: string;
+  /** Names this table for "Go to" a variable, which flashes its row (see `useRowHighlight`). */
+  highlightKey?: string;
 }
 
 /**
@@ -29,6 +32,7 @@ export function KeyValueTable({
   onChange,
   namePlaceholder = "Name",
   valuePlaceholder = "Value",
+  highlightKey,
 }: KeyValueTableProps) {
   // While bulk editing, the text is kept as typed (parsing on every key press would otherwise
   // reformat lines under the cursor). `null` means table mode.
@@ -52,9 +56,14 @@ export function KeyValueTable({
 
   // One extra, empty row at the end for adding.
   const shown: KeyValue[] = [...rows, { name: "", value: "", enabled: true }];
+  // Disabled rows don't define anything, so they are never the one to show.
+  const highlightRef = useRowHighlight(
+    highlightKey,
+    rows.map((r) => (r.enabled ? r.name : "")),
+  );
 
   return (
-    <div className="flex flex-col gap-1">
+    <div ref={highlightRef} className="flex flex-col gap-1">
       <div className="flex justify-end gap-3">
         {bulkText === null && (
           <Button

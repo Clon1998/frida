@@ -36,6 +36,7 @@ import {
   sourceSummary,
 } from "@/lib/awsSource";
 import { type EnvActions, type EnvTarget, EnvironmentList } from "./EnvironmentList";
+import { useRowHighlight } from "@/components/request/useRowHighlight";
 import { useRowIds } from "@/components/request/useRowIds";
 import { NameDialog } from "@/components/workspace/NameDialog";
 import { showError, toApiError, unwrap } from "@/lib/api";
@@ -599,9 +600,14 @@ function EnvForm({ dir, scope, entry, onRenamed, onDuplicate }: EnvFormProps) {
   const varIds = useRowIds(draft.variables.length - secretCount);
   const secretIds = useRowIds(secretCount);
   const rowIds = secrets ? secretIds : varIds;
+  // "Go to" a variable flashes its row; the sub-tab key names this editor (see `editorKey`).
+  const highlightRef = useRowHighlight(
+    `env:${JSON.stringify(scope)}:${original.name}`,
+    rows.slice(0, -1).map(({ v }) => (v.enabled ? v.name : "")),
+  );
 
   return (
-    <div className="flex max-w-6xl flex-col gap-3">
+    <div ref={highlightRef} className="flex max-w-6xl flex-col gap-3">
       {/* Wraps in a narrow pane: name and colors first, the buttons move to the next line. */}
       <div className="flex flex-wrap items-end gap-x-2 gap-y-3">
         <label className="flex w-64 max-w-full flex-col gap-1 text-sm">

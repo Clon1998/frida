@@ -210,6 +210,7 @@ export function RequestEditor({ dir, tab }: RequestEditorProps) {
 
             <TabsContent value="vars" className="overflow-auto p-3">
               <VarsSection
+                highlightKey={`request:${dir}:${tab.path}`}
                 vars={request.vars}
                 onChange={(vars) => update((r) => ({ ...r, vars }))}
               />

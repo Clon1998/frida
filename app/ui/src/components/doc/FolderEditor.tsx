@@ -55,7 +55,11 @@ export function FolderEditor({ dir, tab }: { dir: string; tab: FolderTab }) {
             />
           </TabsContent>
           <TabsContent value="vars" className="overflow-auto p-3">
-            <VarsSection vars={folder.vars} onChange={(vars) => update((f) => ({ ...f, vars }))} />
+            <VarsSection
+              highlightKey={`folder:${dir}:${tab.path}`}
+              vars={folder.vars}
+              onChange={(vars) => update((f) => ({ ...f, vars }))}
+            />
           </TabsContent>
           <TabsContent value="script" className="min-h-0 p-3">
             <ScriptsSection

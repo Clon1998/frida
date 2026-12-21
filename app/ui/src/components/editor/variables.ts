@@ -5,17 +5,23 @@ import {
 } from "@codemirror/autocomplete";
 import { EditorState, type Extension, StateEffect, StateField } from "@codemirror/state";
 import {
+  closeHoverTooltips,
   Decoration,
   type DecorationSet,
   EditorView,
   hoverTooltip,
   MatchDecorator,
+  showTooltip,
+  type Tooltip,
   ViewPlugin,
   type ViewUpdate,
 } from "@codemirror/view";
-import { createContext } from "react";
-import type { AvailableVar, ResolvedVar } from "@/bindings";
+import { createContext, createElement } from "react";
+import type { AvailableVar, ResolvedVar, VarSource } from "@/bindings";
+import { targetLabel, type VarTarget } from "@/lib/varTargets";
 import { displayValue, sourceLabel, variableAt } from "@/lib/vars";
+import { mountInTooltip } from "./mountInTooltip";
+import { VariableEditForm, VariableHover } from "./VariableTooltip";
 
 /**
  * What the editors know about variables for the request being edited (from the inspector):
@@ -26,6 +32,19 @@ export interface VariableContext {
   available: Map<string, AvailableVar>;
   /** Path param name → value, for `:name` in the URL. */
   pathParams: Map<string, string>;
+  /** "Go to" and "Edit" in the hover tooltip; without them it only shows the value. */
+  actions?: VariableActions;
+}
+
+/** What the hover tooltip can do with a variable (PLAN.md §5.4, M27). */
+export interface VariableActions {
+  /** Where a variable from `source` is defined; `null` when it isn't stored anywhere. */
+  targetOf: (source: VarSource | null) => VarTarget | null;
+  /** Where a variable that isn't defined yet can be added. */
+  addTargets: () => VarTarget[];
+  goTo: (target: VarTarget, name: string, secret: boolean) => void;
+  /** Resolves to whether it was saved. */
+  save: (target: VarTarget, name: string, value: string) => Promise<boolean>;
 }
 
 /**
@@ -108,6 +127,56 @@ function highlighter(decorator: MatchDecorator) {
   );
 }
 
+/** The open edit tooltip: it stays until saved or cancelled, unlike the hover tooltip. */
+const setEditing = StateEffect.define<Tooltip | null>();
+
+const editingField = StateField.define<Tooltip | null>({
+  create: () => null,
+  update(value, tr) {
+    for (const effect of tr.effects) if (effect.is(setEditing)) return effect.value;
+    // Typing elsewhere in the editor moves the text; the form would point at the wrong place.
+    return tr.docChanged ? null : value;
+  },
+  provide: (field) => showTooltip.from(field),
+});
+
+/** Replaces the hover tooltip with the edit form for `{{name}}` at `pos`. */
+function openEditor(
+  view: EditorView,
+  pos: number,
+  name: string,
+  initial: string,
+  targets: VarTarget[],
+  actions: VariableActions,
+) {
+  const close = () => {
+    view.dispatch({ effects: setEditing.of(null) });
+    view.focus();
+  };
+  const tooltip: Tooltip = {
+    pos,
+    above: true,
+    create: () => {
+      const dom = document.createElement("div");
+      const destroy = mountInTooltip(
+        dom,
+        createElement(VariableEditForm, {
+          name,
+          initial,
+          targets,
+          onSave: (target: VarTarget, value: string) => actions.save(target, name, value),
+          onClose: close,
+        }),
+      );
+      return { dom, destroy };
+    },
+  };
+  view.dispatch({ effects: [closeHoverTooltips, setEditing.of(tooltip)] });
+}
+
+/** Names that are never stored in a layer, so they can't be added to one. */
+const unstorable = (name: string) => name.startsWith("process.env.") || name.startsWith("$");
+
 const tooltip = hoverTooltip((view, pos) => {
   const line = view.state.doc.lineAt(pos);
   const found = variableAt(line.text, pos - line.from);
@@ -131,27 +200,51 @@ const tooltip = hoverTooltip((view, pos) => {
   } else if (ctx) {
     value = "not defined";
   }
+
+  // Go to where it is defined; edit it there unless it is a secret (those are edited in the
+  // inspector or the environment, never shown here). An undefined one can be added.
+  const actions = ctx?.actions;
+  const definedIn = used?.source ?? available?.source ?? null;
+  const secret = used?.isSecret ?? available?.isSecret ?? false;
+  const target = actions?.targetOf(definedIn) ?? null;
+  const pos0 = line.from + found.from;
+  const onGoTo = actions && target ? () => actions.goTo(target, found.name, secret) : undefined;
+  const onEdit =
+    actions && target && !secret
+      ? () =>
+          openEditor(
+            view,
+            pos0,
+            found.name,
+            available?.value ?? used?.value ?? "",
+            [target],
+            actions,
+          )
+      : undefined;
+  const onAdd =
+    actions && ctx && !definedIn && !unstorable(found.name)
+      ? () => openEditor(view, pos0, found.name, "", actions.addTargets(), actions)
+      : undefined;
+
   return {
-    pos: line.from + found.from,
+    pos: pos0,
     end: line.from + found.to,
     above: true,
     create: () => {
       const dom = document.createElement("div");
-      dom.className = "cm-var-tooltip";
-      const name = document.createElement("div");
-      name.className = "cm-var-tooltip-name";
-      name.textContent = found.name;
-      const val = document.createElement("div");
-      val.className = "cm-var-tooltip-value";
-      val.textContent = value;
-      dom.append(name, val);
-      if (source) {
-        const src = document.createElement("div");
-        src.className = "cm-var-tooltip-source";
-        src.textContent = source;
-        dom.append(src);
-      }
-      return { dom };
+      const destroy = mountInTooltip(
+        dom,
+        createElement(VariableHover, {
+          name: found.name,
+          value,
+          source,
+          goToLabel: target ? targetLabel(target) : undefined,
+          onGoTo,
+          onEdit,
+          onAdd,
+        }),
+      );
+      return { dom, destroy };
     },
   };
 });
@@ -215,6 +308,7 @@ export function variablesExtension(options: { pathParams?: boolean } = {}): Exte
     highlighter(variableDecorator),
     options.pathParams ? highlighter(pathParamDecorator) : [],
     tooltip,
+    editingField,
     theme,
     // Offered to whichever autocompletion is active (basicSetup's, or the one added for
     // single-line editors).

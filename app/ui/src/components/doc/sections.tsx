@@ -20,11 +20,21 @@ type KeyValue = Complete<RawKeyValue>;
 export function VarsSection({
   vars,
   onChange,
+  highlightKey,
 }: {
   vars: KeyValue[];
   onChange: (vars: KeyValue[]) => void;
+  /** The editor's sub-tab key, so "Go to" a variable can flash its row. */
+  highlightKey: string;
 }) {
-  return <KeyValueTable rows={vars} onChange={onChange} namePlaceholder="Variable" />;
+  return (
+    <KeyValueTable
+      rows={vars}
+      onChange={onChange}
+      namePlaceholder="Variable"
+      highlightKey={highlightKey}
+    />
+  );
 }
 
 type Scripts = Complete<RawScripts>;

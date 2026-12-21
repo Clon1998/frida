@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { commands, type ResolveReport } from "@/bindings";
-import type { VariableContext } from "@/components/editor/variables";
+import type { VariableActions, VariableContext } from "@/components/editor/variables";
+import { targetOf } from "@/lib/varTargets";
 import type { RequestModel } from "@/lib/model";
 import { useEnvs } from "@/stores/envs";
+import { addTargets, goToVariable, saveVariable } from "@/stores/varActions";
 
 /** How long to wait after the last edit before asking Rust to resolve variables again. */
 const DEBOUNCE_MS = 250;
@@ -33,6 +35,19 @@ export function useInspection(dir: string, path: string, request: RequestModel |
     };
   }, [dir, path, request, envVersion]);
 
+  // For request tabs the request's own vars are a place to go to; folder and collection tabs
+  // have none.
+  const requestPath = request ? path : null;
+  const actions: VariableActions = useMemo(
+    () => ({
+      targetOf: (source) => targetOf(source, dir, requestPath ?? path),
+      addTargets: () => addTargets(dir, requestPath),
+      goTo: (target, name, secret) => void goToVariable(dir, target, name, secret),
+      save: (target, name, value) => saveVariable(dir, target, name, value),
+    }),
+    [dir, path, requestPath],
+  );
+
   const pathParamsKey = JSON.stringify(request?.params.path ?? []);
   const variables: VariableContext | null = useMemo(
     () =>
@@ -45,8 +60,9 @@ export function useInspection(dir: string, path: string, request: RequestModel |
             p.value,
           ]),
         ),
+        actions,
       },
-    [report, pathParamsKey],
+    [report, pathParamsKey, actions],
   );
-  return { report, variables };
+  return { report, variables, actions };
 }

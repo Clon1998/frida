@@ -173,6 +173,10 @@ function initialState() {
     envOverrides: new Map<string, Record<string, string>>(),
     /** The environment's AWS profile and the per-value ones (PLAN.md M26). */
     envAwsProfile: null as string | null,
+    /** AWS profiles whose SSO session has "expired" (see `expireAwsLogin`). */
+    awsExpired: [] as string[],
+    /** Profiles `aws_sso_login` was run for. */
+    ssoLogins: [] as string[],
     awsSecretProfiles: new Map<string, Record<string, string>>(),
     awsSecretSources: new Map<string, Record<string, unknown>>(),
     /** Running sends and runs that can be cancelled, by request/run id. */
@@ -858,19 +862,55 @@ const handlers: Record<string, (args: any) => unknown> = {
     state.history = [];
     return null;
   },
-  inspect_request: () => {
+  // Resolves `{{name}}` in the URL like the real resolver: request vars, then the active
+  // collection environment, then the collection's vars.
+  inspect_request: ({ request }) => {
     const env = state.environments.find((e) => e.name === state.active.collection);
-    return {
-      vars: [],
-      errors: [],
-      available: (env?.variables ?? []).map((v) => ({
+    const available = [
+      ...((request as Request | null)?.vars ?? [])
+        .filter((v) => v.enabled !== false)
+        .map((v) => ({ name: v.name, source: { kind: "request" }, value: v.value })),
+      ...(env?.variables ?? []).map((v) => ({
         name: v.name,
         source: { kind: "collectionEnv", name: env?.name ?? "" },
         value: v.secret ? null : (v.value ?? null),
         isSecret: v.secret ?? false,
-        hasValue: v.value !== null,
+        hasValue: v.secret ? state.secrets.has(`${env?.name}/${v.name}`) : v.value !== null,
       })),
-    };
+      ...(state.collection.vars ?? [])
+        .filter((v) => v.enabled !== false)
+        .map((v) => ({ name: v.name, source: { kind: "collection" }, value: v.value })),
+    ].map((v) => ({ isSecret: false, hasValue: true, ...v }));
+    const names = [...((request as Request | null)?.url ?? "").matchAll(/\{\{([^{}]*?)\}\}/g)]
+      .map((m) => (m[1] ?? "").trim())
+      .filter((n, i, all) => n && all.indexOf(n) === i);
+    const vars = names.map((name) => {
+      const found = available.find((a) => a.name === name);
+      return {
+        name,
+        value: found?.isSecret ? null : (found?.value ?? null),
+        source: found?.source ?? null,
+        resolved: found !== undefined && found.hasValue,
+        isSecret: found?.isSecret ?? false,
+        masked: found?.isSecret === true && found.hasValue,
+        shadowed: [],
+        usedIn: [{ kind: "url" }],
+      };
+    });
+    // The winning definition of each name only.
+    const winners = available.filter((a, i) => available.findIndex((b) => b.name === a.name) === i);
+    return { vars, errors: [], available: winners };
+  },
+  aws_login_status: () =>
+    state.awsExpired.map((profile) => ({
+      profile,
+      loginNeeded: true,
+      uses: [{ environment: "local", global: false, variables: ["dbPassword"] }],
+    })),
+  aws_sso_login: ({ profile }) => {
+    state.ssoLogins.push(profile);
+    state.awsExpired = state.awsExpired.filter((p) => p !== profile);
+    return null;
   },
   send_request: send,
   fetch_oauth2_tokens: ({ path, request, auth }) => {
@@ -1106,6 +1146,10 @@ export function installFakeBackend() {
       const position = { x: 10, y: 10 };
       await emit("tauri://drag-enter", { paths, position });
       await emit("tauri://drag-drop", { paths, position });
+    },
+    /** The SSO session of AWS profile `profile` expires: it needs a login. */
+    expireAwsLogin: (profile: string) => {
+      state.awsExpired.push(profile);
     },
     /** Makes "Check for updates" find `info`. */
     offerUpdate: (info: UpdateInfo) => {

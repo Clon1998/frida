@@ -31,6 +31,12 @@ interface UiState {
    */
   openCollections: Record<string, boolean>;
   setCollectionOpen: (dir: string, open: boolean) => void;
+  /**
+   * "Go to" a variable (PLAN.md M27): the row `name` to flash in the table of the editor with
+   * `key` (see `editorKey` in `lib/varTargets.ts`); `at` makes each request a new one.
+   */
+  highlight: { key: string; name: string; at: number } | null;
+  highlightRow: (key: string, name: string) => void;
 }
 
 export const useUi = create<UiState>((set) => ({
@@ -55,4 +61,6 @@ export const useUi = create<UiState>((set) => ({
   openCollections: {},
   setCollectionOpen: (dir, open) =>
     set((s) => ({ openCollections: { ...s.openCollections, [dir]: open } })),
+  highlight: null,
+  highlightRow: (key, name) => set({ highlight: { key, name, at: Date.now() } }),
 }));

@@ -123,6 +123,7 @@ export function CollectionEditor({ dir, tab }: { dir: string; tab: CollectionTab
           </TabsContent>
           <TabsContent value="vars" className="overflow-auto p-3">
             <VarsSection
+              highlightKey={`collection:${dir}`}
               vars={collection.vars}
               onChange={(vars) => update((c) => ({ ...c, vars }))}
             />

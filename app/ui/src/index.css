@@ -168,3 +168,13 @@
   color: var(--destructive);
   background-color: color-mix(in oklch, var(--destructive) 14%, transparent);
 }
+
+/* "Go to" a variable (src/components/request/useRowHighlight.ts): its row flashes once. */
+@keyframes row-flash {
+  from {
+    background-color: color-mix(in oklch, var(--info) 28%, transparent);
+  }
+}
+.row-flash {
+  animation: row-flash 1.8s ease-out;
+}

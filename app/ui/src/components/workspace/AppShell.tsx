@@ -139,7 +139,12 @@ export function AppShell() {
           <>
             <ResizableHandle />
             <ResizablePanel id="inspector" defaultSize="22" minSize={240} maxSize="45">
-              <InspectorPanel dir={dir} report={report} onClose={() => setInspectorOpen(false)} />
+              <InspectorPanel
+                dir={dir}
+                path={tab.path}
+                report={report}
+                onClose={() => setInspectorOpen(false)}
+              />
             </ResizablePanel>
           </>
         )}
