@@ -319,6 +319,17 @@ pub trait SecretFetcher: Send + Sync {
         region: Option<&str>,
         target: &AwsTarget,
     ) -> BoxFuture<Result<String, AwsError>>;
+
+    /// Whether `profile` has working credentials right now (an SSO profile: a session that
+    /// isn't expired), without reading any secret. `Ok` unless overridden, for test fakes.
+    fn check_login(
+        &self,
+        _files: &AwsFiles,
+        _proxy: &AwsProxy,
+        _profile: &str,
+    ) -> BoxFuture<Result<(), AwsError>> {
+        Box::pin(async { Ok(()) })
+    }
 }
 
 /// `(profile, region, target)`: one AWS value, whatever JSON key is read from it.
@@ -439,6 +450,14 @@ impl AwsSecrets {
         Ok(raw)
     }
 
+    /// Whether `profile` can log in to AWS right now, e.g. [`AwsError::SsoLogin`] when its SSO
+    /// session has expired (PLAN.md M27). Asks AWS for credentials only, never for a secret.
+    pub async fn check_login(&self, profile: &str) -> Result<(), AwsError> {
+        let files = self.files();
+        let proxy = self.proxy.read().expect("aws proxy lock poisoned").clone();
+        self.fetcher.check_login(&files, &proxy, profile).await
+    }
+
     /// Forgets cached values ("refresh secrets"), all or those of one profile.
     pub fn clear(&self, profile: Option<&str>) {
         let mut cache = self.cache.lock().expect("aws cache lock poisoned");
@@ -517,6 +536,47 @@ impl SecretFetcher for SdkFetcher {
                     Failure::Sdk(message) => classify(&message, &profile, &target),
                     Failure::Value(err) => err,
                 })
+        })
+    }
+    fn check_login(
+        &self,
+        files: &AwsFiles,
+        proxy: &AwsProxy,
+        profile: &str,
+    ) -> BoxFuture<Result<(), AwsError>> {
+        // `ProvideCredentials` is a trait: it must be in scope to call `provide_credentials`.
+        use aws_sdk_secretsmanager::config::ProvideCredentials;
+
+        let files = files.clone();
+        let http_client = http_client(proxy);
+        let profile = profile.to_string();
+        Box::pin(async move {
+            let call = async {
+                let mut loader = aws_config::defaults(aws_config::BehaviorVersion::latest())
+                    .http_client(http_client)
+                    .profile_name(&profile);
+                if files != AwsFiles::default() {
+                    loader = loader.profile_files(profile_files(&files));
+                }
+                let config = loader.load().await;
+                let Some(provider) = config.credentials_provider() else {
+                    return Err(AwsError::NoCredentials {
+                        profile: profile.clone(),
+                    });
+                };
+                // For an SSO profile this reads the cached token and trades it for role
+                // credentials, which fails once the session is gone.
+                provider
+                    .provide_credentials()
+                    .await
+                    .map(|_| ())
+                    .map_err(|e| classify_credentials(&error_chain(&e), &profile))
+            };
+            tokio::time::timeout(Duration::from_secs(15), call)
+                .await
+                .map_err(|_| AwsError::Timeout {
+                    what: format!("the login of profile {profile:?}"),
+                })?
         })
     }
 }
@@ -661,20 +721,7 @@ fn error_chain(error: &dyn std::error::Error) -> String {
 pub(crate) fn classify(message: &str, profile: &str, target: &AwsTarget) -> AwsError {
     let lower = message.to_lowercase();
     let what = target.describe();
-    // Loading SSO credentials fails in several ways once the login is gone: an expired or
-    // missing token in `~/.aws/sso/cache`, or the portal refusing the cached token
-    // ("UnauthorizedException: Session token not found or invalid", which doesn't say "SSO").
-    let sso_expired = lower.contains("sso")
-        && (lower.contains("expired")
-            || lower.contains("token")
-            || lower.contains("session")
-            || lower.contains("cache"));
-    let credentials_refused = lower.contains("loading credentials")
-        && (lower.contains("session token not found or invalid")
-            || lower.contains("unauthorizedexception")
-            || lower.contains("token is expired")
-            || lower.contains("token has expired"));
-    if sso_expired || credentials_refused {
+    if sso_session_gone(&lower) {
         AwsError::SsoLogin {
             profile: profile.to_string(),
         }
@@ -697,6 +744,44 @@ pub(crate) fn classify(message: &str, profile: &str, target: &AwsTarget) -> AwsE
     } else if lower.contains("no credentials")
         || lower.contains("credentialsnotloaded")
         || lower.contains("failed to load credentials")
+        || lower.contains("could not find profile")
+    {
+        AwsError::NoCredentials {
+            profile: profile.to_string(),
+        }
+    } else {
+        AwsError::Other(message.to_string())
+    }
+}
+
+/// Whether a (lowercased) SDK message means the SSO login is gone. Loading SSO credentials
+/// fails in several ways then: an expired or missing token in `~/.aws/sso/cache`, or the portal
+/// refusing the cached token ("UnauthorizedException: Session token not found or invalid",
+/// which doesn't say "SSO").
+fn sso_session_gone(lower: &str) -> bool {
+    let sso_expired = lower.contains("sso")
+        && (lower.contains("expired")
+            || lower.contains("token")
+            || lower.contains("session")
+            || lower.contains("cache"));
+    let credentials_refused = (lower.contains("loading credentials")
+        || lower.contains("credentials provider"))
+        && (lower.contains("session token not found or invalid")
+            || lower.contains("unauthorizedexception")
+            || lower.contains("token is expired")
+            || lower.contains("token has expired"));
+    sso_expired || credentials_refused
+}
+
+/// Turns a failed credentials lookup ([`SecretFetcher::check_login`]) into an [`AwsError`].
+pub(crate) fn classify_credentials(message: &str, profile: &str) -> AwsError {
+    let lower = message.to_lowercase();
+    if sso_session_gone(&lower) {
+        AwsError::SsoLogin {
+            profile: profile.to_string(),
+        }
+    } else if lower.contains("no credentials")
+        || lower.contains("credentialsnotloaded")
         || lower.contains("could not find profile")
     {
         AwsError::NoCredentials {
@@ -1122,6 +1207,38 @@ mod tests {
             client_id: "c".into(),
         };
         assert_eq!(cognito.permission(), "cognito-idp:DescribeUserPoolClient");
+    }
+
+    #[test]
+    fn failed_credential_checks_say_whether_to_log_in() {
+        let refused = "the credentials provider was not properly configured: \
+            UnauthorizedException: Session token not found or invalid";
+        assert_eq!(
+            classify_credentials(refused, "dev"),
+            AwsError::SsoLogin {
+                profile: "dev".into()
+            }
+        );
+        assert_eq!(
+            classify_credentials(
+                "the SSO session has expired or is invalid: token cache missing",
+                "dev"
+            ),
+            AwsError::SsoLogin {
+                profile: "dev".into()
+            }
+        );
+        assert_eq!(
+            classify_credentials("ProfileFile error: could not find profile dev", "dev"),
+            AwsError::NoCredentials {
+                profile: "dev".into()
+            }
+        );
+        // No network says nothing about the login.
+        assert!(matches!(
+            classify_credentials("dispatch failure: io error: connection refused", "dev"),
+            AwsError::Other(_)
+        ));
     }
 
     #[test]

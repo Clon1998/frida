@@ -17,6 +17,7 @@ import {
   tabKey,
 } from "@/lib/tabOrder";
 import { isUnder } from "@/lib/tree";
+import { useAws } from "./aws";
 import { useDialogs } from "./dialogs";
 import { envEditorDirty, useEnvs } from "./envs";
 import { useWorkspace } from "./workspace";
@@ -644,6 +645,8 @@ export const useTabs = create<TabsState>((set, get) => {
         // First use of an environment (or an account alias) with AWS secrets: ask for the
         // profile, then send again.
         const aws = error.aws;
+        // An expired session also shows "Log in to AWS" in the header.
+        if (aws?.loginProfile) useAws.getState().markLoginNeeded(aws.loginProfile);
         if (
           aws &&
           (error.code === "aws_profile_required" ||

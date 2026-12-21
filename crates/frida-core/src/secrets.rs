@@ -110,39 +110,14 @@ pub async fn fill_aws_secrets(
 ) -> Result<()> {
     let env_name = env.name.clone();
     for var in env.variables.iter_mut().filter(|v| v.secret && v.enabled) {
-        // This machine's own source first, then the shared one from the file. `.cloned()`:
-        // `var` is changed below, so the source can't stay borrowed from it.
-        let Some(source) = profiles
-            .sources
-            .get(&var.name)
-            .or(var.source.as_ref())
-            .cloned()
-        else {
+        // `.cloned()`: `var` is changed below, so the source can't stay borrowed from it.
+        let Some(source) = aws_source(var, &profiles).cloned() else {
             continue;
         };
         let source = &source;
-        // Which profile reads it: this value's own, else its account alias's, else the
-        // environment's. A missing one is an error (the UI then asks), except when only the
-        // cache is consulted.
-        let profile = if let Some(own) = profiles.variables.get(&var.name) {
-            Ok(own.as_str())
-        } else if let Some(alias) = source.account() {
-            profiles
-                .accounts
-                .get(alias)
-                .map(String::as_str)
-                .ok_or_else(|| CoreError::AwsAccountRequired {
-                    account: alias.to_string(),
-                    environment: env_name.clone(),
-                })
-        } else {
-            profiles
-                .environment
-                .ok_or_else(|| CoreError::AwsProfileRequired {
-                    environment: env_name.clone(),
-                    global,
-                })
-        };
+        // A missing profile is an error (the UI then asks), except when only the cache is
+        // consulted.
+        let profile = aws_profile_for(&var.name, source, &profiles, &env_name, global);
         let profile = match profile {
             Ok(profile) => profile,
             Err(_) if mode == AwsFetch::CacheOnly => continue,
@@ -166,6 +141,60 @@ pub async fn fill_aws_secrets(
         }
     }
     Ok(())
+}
+
+/// Where the secret `var` comes from in AWS, if it does: this machine's own source first, then
+/// the shared one from the file.
+fn aws_source<'a>(
+    var: &'a crate::model::EnvVariable,
+    profiles: &AwsProfiles<'a>,
+) -> Option<&'a SecretSource> {
+    profiles.sources.get(&var.name).or(var.source.as_ref())
+}
+
+/// Which profile reads the secret `name` from `source`: this value's own, else its account
+/// alias's, else the environment's.
+fn aws_profile_for<'a>(
+    name: &str,
+    source: &SecretSource,
+    profiles: &AwsProfiles<'a>,
+    env_name: &str,
+    global: bool,
+) -> Result<&'a str> {
+    if let Some(own) = profiles.variables.get(name) {
+        Ok(own.as_str())
+    } else if let Some(alias) = source.account() {
+        profiles
+            .accounts
+            .get(alias)
+            .map(String::as_str)
+            .ok_or_else(|| CoreError::AwsAccountRequired {
+                account: alias.to_string(),
+                environment: env_name.to_string(),
+            })
+    } else {
+        profiles
+            .environment
+            .ok_or_else(|| CoreError::AwsProfileRequired {
+                environment: env_name.to_string(),
+                global,
+            })
+    }
+}
+
+/// The AWS profiles `env` reads its secrets with, as `(profile, variable)` pairs in variable
+/// order (PLAN.md M27: the login check). Secrets without a profile yet are left out; sending
+/// asks for those.
+pub fn aws_profiles_in_use(env: &Environment, profiles: AwsProfiles<'_>) -> Vec<(String, String)> {
+    env.variables
+        .iter()
+        .filter(|v| v.secret && v.enabled)
+        .filter_map(|var| {
+            let source = aws_source(var, &profiles)?;
+            let profile = aws_profile_for(&var.name, source, &profiles, &env.name, false).ok()?;
+            Some((profile.to_string(), var.name.clone()))
+        })
+        .collect()
 }
 
 /// What `source` reads from AWS with `profile`. Ids may be ARNs (PLAN.md M26): the region is
@@ -373,6 +402,53 @@ mod tests {
         assert!(fill_secret_values(&mut env, "col", &store).is_empty());
         assert_eq!(env.variables[0].value.as_deref(), Some("s3cr3t"));
         assert_eq!(env.variables[1].value.as_deref(), Some("x"));
+    }
+
+    #[test]
+    fn lists_the_profile_of_every_aws_secret() {
+        let aws = |id: &str, account: Option<&str>| {
+            Some(SecretSource::AwsSecretsManager {
+                secret_id: id.into(),
+                json_key: None,
+                region: None,
+                account: account.map(str::to_string),
+            })
+        };
+        let secret = |name: &str, source: Option<SecretSource>| EnvVariable {
+            name: name.into(),
+            value: None,
+            secret: true,
+            source,
+            enabled: true,
+        };
+        let mut env = Environment::new("dev");
+        env.variables = vec![
+            secret("db", aws("db", None)),
+            secret("billing", aws("billing", Some("billing-account"))),
+            secret("own", aws("own", None)),
+            secret("unmapped", aws("x", Some("unknown-account"))),
+            // From the keychain, not AWS.
+            secret("token", None),
+        ];
+        let accounts = BTreeMap::from([("billing-account".to_string(), "billing".to_string())]);
+        let variables = BTreeMap::from([("own".to_string(), "mine".to_string())]);
+        // A local source makes a keychain secret come from AWS on this machine.
+        let sources = BTreeMap::from([("token".to_string(), aws("token", None).unwrap())]);
+        let profiles = AwsProfiles {
+            environment: Some("dev-sso"),
+            accounts: &accounts,
+            variables: &variables,
+            sources: &sources,
+        };
+
+        let expected = [
+            ("dev-sso", "db"),
+            ("billing", "billing"),
+            ("mine", "own"),
+            ("dev-sso", "token"),
+        ]
+        .map(|(profile, variable)| (profile.to_string(), variable.to_string()));
+        assert_eq!(aws_profiles_in_use(&env, profiles), expected);
     }
 
     /// Two scopes on disk: a collection and the workspace (global environments).

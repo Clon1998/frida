@@ -250,6 +250,13 @@ export const commands = {
 	 *  the user confirmed (or after 5 minutes). Then the next send or check fetches again.
 	 */
 	awsSsoLogin: (profile: string) => typedError<null, ApiError>(__TAURI_INVOKE("aws_sso_login", { profile })),
+	/**
+	 *  Checks the login of every AWS profile the active environments of `dir` need, so the UI can
+	 *  offer "Log in" before a send fails (PLAN.md M27). Several environments, account aliases
+	 *  and per-value profiles can mean several profiles. Only credentials are asked for, never a
+	 *  secret, and the profiles are checked at the same time.
+	 */
+	awsLoginStatus: (dir: string) => typedError<AwsLoginStatus[], ApiError>(__TAURI_INVOKE("aws_login_status", { dir })),
 	/**  Deletes an environment file and its secrets. */
 	deleteEnvironment: (scope: EnvScope, name: string) => typedError<null, ApiError>(__TAURI_INVOKE("delete_environment", { scope, name })),
 	/**  Stores a secret value in the keychain (never in YAML). */
@@ -630,6 +637,18 @@ export type AwsErrorInfo = {
 	account: string | null,
 };
 
+/**  An AWS profile that the active environments read secrets with (PLAN.md M27). */
+export type AwsLoginStatus = {
+	profile: string,
+	/**
+	 *  Its SSO session has expired or is missing: "Log in" (`aws sso login`) fixes it. `false`
+	 *  also when the check itself failed (e.g. offline): sending then shows the real error.
+	 */
+	loginNeeded: boolean,
+	/**  The environments and secrets that use it. */
+	uses: AwsProfileUse[],
+};
+
 /**  AWS settings (PLAN.md §9). */
 export type AwsPreferences = {
 	/**  `None`: `AWS_CONFIG_FILE`, else `~/.aws/config`. */
@@ -646,6 +665,12 @@ export type AwsProfile = {
 	/**  Uses IAM Identity Center (SSO) login. */
 	sso: boolean,
 	region: string | null,
+};
+
+export type AwsProfileUse = {
+	environment: string,
+	global: boolean,
+	variables: string[],
 };
 
 /**  What reading one AWS source showed (the dialog's "Test", PLAN.md M26). Never the value. */

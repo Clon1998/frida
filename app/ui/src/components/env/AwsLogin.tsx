@@ -1,8 +1,6 @@
 import { Copy, Loader2, LogIn } from "lucide-react";
-import { useState } from "react";
-import { commands } from "@/bindings";
 import { Button } from "@/components/ui/button";
-import { toApiError, unwrap } from "@/lib/api";
+import { useAws } from "@/stores/aws";
 import { toast } from "sonner";
 
 /**
@@ -20,20 +18,11 @@ export function AwsLogin({
   command: string | null;
   onLoggedIn: () => void;
 }) {
-  const [busy, setBusy] = useState(false);
+  // Shared with the other login buttons (header, toasts), which run the same login.
+  const busy = useAws((s) => s.loggingIn !== null && s.loggingIn === profile);
 
   const logIn = async (profile: string) => {
-    setBusy(true);
-    try {
-      await unwrap(commands.awsSsoLogin(profile));
-      toast.success(`Logged in with profile ${profile}`);
-      onLoggedIn();
-    } catch (e) {
-      const error = toApiError(e);
-      toast.error(error.message, { description: error.hint ?? undefined });
-    } finally {
-      setBusy(false);
-    }
+    if (await useAws.getState().logIn(profile)) onLoggedIn();
   };
 
   return (

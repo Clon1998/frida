@@ -1,3 +1,4 @@
+import { AwsLoginButton } from "@/components/env/AwsLoginButton";
 import { Braces, ChevronRight, Play, Save } from "lucide-react";
 import { EnvironmentPicker } from "@/components/env/EnvironmentPicker";
 import { Button } from "@/components/ui/button";
@@ -95,6 +96,7 @@ export function RequestHeader({ dir, tab }: { dir: string; tab: Tab | null }) {
         </Button>
       )}
       {tab?.kind === "request" && <InspectorButton />}
+      <AwsLoginButton dir={dir} />
       <EnvironmentPicker dir={dir} />
     </div>
   );

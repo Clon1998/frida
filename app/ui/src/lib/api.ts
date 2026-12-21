@@ -27,8 +27,26 @@ export function toApiError(e: unknown): ApiError {
   return { code: "io", message: e instanceof Error ? e.message : String(e), hint: null, aws: null };
 }
 
-/** Shows an error toast with the message and, if present, the hint. */
+/**
+ * Runs the AWS SSO login for a profile. Set by the AWS store, which imports this file (importing
+ * the store here would make the two modules import each other).
+ */
+let awsLoginAction: ((profile: string) => void) | null = null;
+
+export function setAwsLoginAction(action: (profile: string) => void) {
+  awsLoginAction = action;
+}
+
+/**
+ * Shows an error toast with the message and, if present, the hint. An expired AWS SSO session
+ * gets a "Log in" button, wherever the error came from (PLAN.md M27).
+ */
 export function showError(e: unknown) {
   const error = toApiError(e);
-  toast.error(error.message, { description: error.hint ?? undefined });
+  const profile = error.aws?.loginProfile;
+  const logIn = awsLoginAction;
+  toast.error(error.message, {
+    description: error.hint ?? undefined,
+    action: profile && logIn ? { label: "Log in", onClick: () => logIn(profile) } : undefined,
+  });
 }

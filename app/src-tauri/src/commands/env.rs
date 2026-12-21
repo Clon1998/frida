@@ -620,6 +620,115 @@ pub async fn aws_sso_login(state: State<'_, AppState>, profile: String) -> ApiRe
         })
 }
 
+/// An AWS profile that the active environments read secrets with (PLAN.md M27).
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AwsLoginStatus {
+    pub profile: String,
+    /// Its SSO session has expired or is missing: "Log in" (`aws sso login`) fixes it. `false`
+    /// also when the check itself failed (e.g. offline): sending then shows the real error.
+    pub login_needed: bool,
+    /// The environments and secrets that use it.
+    pub uses: Vec<AwsProfileUse>,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AwsProfileUse {
+    pub environment: String,
+    pub global: bool,
+    pub variables: Vec<String>,
+}
+
+/// Checks the login of every AWS profile the active environments of `dir` need, so the UI can
+/// offer "Log in" before a send fails (PLAN.md M27). Several environments, account aliases
+/// and per-value profiles can mean several profiles. Only credentials are asked for, never a
+/// secret, and the profiles are checked at the same time.
+#[tauri::command]
+#[specta::specta]
+pub async fn aws_login_status(
+    state: State<'_, AppState>,
+    dir: String,
+) -> ApiResult<Vec<AwsLoginStatus>> {
+    let root = state.collection_dir(&dir)?;
+    // Hands the current proxy to the AWS client, as a send does.
+    crate::commands::http::global_proxy(&state).await?;
+    let active = active_environments(&state, &root)?;
+    let accounts = state.local.load_settings().aws_accounts;
+    let mut statuses: Vec<AwsLoginStatus> = Vec::new();
+
+    let scopes = [
+        (EnvScope::Global, active.global, true),
+        (
+            EnvScope::Collection { dir: dir.clone() },
+            active.collection,
+            false,
+        ),
+    ];
+    for (scope, name, global) in scopes {
+        let Some(name) = name else { continue };
+        let (env_dir, scope_id) = state.env_location(&scope)?;
+        let Some(env) = storage::find_environment(&env_dir, &name)? else {
+            continue;
+        };
+        let profile = aws_profile(&state, &scope, &env.name)?;
+        let own = state.local.load_aws_secret_profiles(&scope_id, &env.name);
+        let own_sources = state.local.load_aws_secret_sources(&scope_id, &env.name);
+        let profiles = secrets::AwsProfiles {
+            environment: profile.as_deref(),
+            accounts: &accounts,
+            variables: &own,
+            sources: &own_sources,
+        };
+        for (profile, variable) in secrets::aws_profiles_in_use(&env, profiles) {
+            // Grouped by profile, then by environment.
+            let status = match statuses.iter().position(|s| s.profile == profile) {
+                Some(i) => &mut statuses[i],
+                None => {
+                    statuses.push(AwsLoginStatus {
+                        profile,
+                        login_needed: false,
+                        uses: Vec::new(),
+                    });
+                    statuses.last_mut().expect("just pushed")
+                }
+            };
+            match status
+                .uses
+                .iter_mut()
+                .find(|u| u.environment == env.name && u.global == global)
+            {
+                Some(used) => used.variables.push(variable),
+                None => status.uses.push(AwsProfileUse {
+                    environment: env.name.clone(),
+                    global,
+                    variables: vec![variable],
+                }),
+            }
+        }
+    }
+
+    // One task per profile, so a slow one doesn't hold up the others. Each task gets its own
+    // `Arc` clone of the AWS client: a spawned task may outlive this function (`'static`), so
+    // it can't borrow `state`.
+    let mut checks = tokio::task::JoinSet::new();
+    for (index, status) in statuses.iter().enumerate() {
+        let aws = state.aws.clone();
+        let profile = status.profile.clone();
+        checks.spawn(async move { (index, aws.check_login(&profile).await) });
+    }
+    while let Some(joined) = checks.join_next().await {
+        let Ok((index, result)) = joined else {
+            continue;
+        };
+        if let Err(err) = result {
+            tracing::debug!(profile = %statuses[index].profile, %err, "AWS login check failed");
+            statuses[index].login_needed = err.login_profile().is_some();
+        }
+    }
+    Ok(statuses)
+}
+
 /// The AWS profile chosen for single secret values of an environment on this machine
 /// (PLAN.md M26), by variable name.
 #[tauri::command]
