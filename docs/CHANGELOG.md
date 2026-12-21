@@ -6,10 +6,11 @@
 - **Log in to AWS** next to the environment picker, shown when a profile the active environments need has no valid
   SSO session. It checks all of them (several environments, account aliases, per-value profiles) and lists which
   secrets each one serves. AWS error toasts get a **Log in** action as well.
-- **Edit and Go to on hover**: `{{var}}` tooltips can change a value where it is defined, open that place with the
-  row highlighted, or add an undefined variable.
-- **An editable inspector**: edit (keychain secrets too), go to and add from the variables drawer; shadowed values
-  link to their place.
+- **Edit right in the hover**: a `{{var}}` tooltip shows the value in an input (Enter saves, Esc cancels, clicking
+  away saves a change), **Go to** opens the defining place with the row highlighted, and an undefined variable can
+  be added.
+- **An editable inspector**: click a value to edit it (keychain secrets too), go to and add from the variables
+  drawer; shadowed values link to their place.
 
 ### Rust things worth understanding in this milestone
 1. **Default methods on traits** (`crates/frida-secrets/src/aws.rs`, `SecretFetcher::check_login`). The trait got

@@ -81,12 +81,14 @@ When the same name is defined in several places, the highest layer wins:
 | 6 | Global environment | The active global (workspace) environment |
 
 The **variables inspector** (the drawer on the right of a request) lists every variable the request uses, its
-resolved value, the layer it came from and the values it shadowed. The pencil changes a value where it is defined
-(a secret from the keychain too); the arrow opens that place and highlights the row. A variable that isn't defined
-yet can be added to the active environment, the request, the collection or the global environment.
+resolved value, the layer it came from and the values it shadowed. Click a value (or the pencil) to change it where
+it is defined (a secret from the keychain too); the arrow opens that place and highlights the row. A variable that
+isn't defined yet can be added to the active environment, the request, the collection or the global environment.
 
-Hovering `{{name}}` in any field shows its value and source, with the same **Edit** (not for secrets), **Go to**
-and **Add variable**. Changes are saved right away, unless that place has unsaved edits open; then they join them.
+Hovering `{{name}}` in any field shows its value in an input you can change right there (secrets are only shown
+masked): **Enter** saves, **Esc** cancels, and clicking elsewhere saves a changed value. **Go to …** opens the place
+that defines it; for an undefined variable, pick where to add it. Changes are saved right away, unless that place
+has unsaved edits open; then they join them.
 
 Some names are always available:
 

@@ -23,31 +23,48 @@ async function hoverVariable(page: Page, text: string) {
   return page.locator(".cm-var-tooltip");
 }
 
-test("a variable is edited from its hover and saved in its environment", async ({ app }) => {
+test("a variable is edited right in its hover and saved in its environment", async ({ app }) => {
   await openWorkspace(app);
   await useEnvironment(app, "local");
   await openRequest(app, "Health");
 
   const hover = await hoverVariable(app, "{{baseUrl}}");
-  await hover.getByRole("button", { name: "Edit" }).click();
-  const value = app.getByRole("textbox", { name: "Value" });
+  const value = hover.getByRole("textbox", { name: "Value" });
   await expect(value).toHaveValue("http://localhost:8080");
-  await expect(app.getByText("In Collection env local")).toBeVisible();
+  // Not focused until clicked: the user may be typing in the editor.
+  await expect(value).not.toBeFocused();
+  await value.click();
+  // Pinned once clicked: moving the mouse away doesn't close it.
+  await app.getByRole("button", { name: "Send" }).hover();
+  await expect(value).toBeFocused();
   await value.fill("http://localhost:9090");
   await value.press("Enter");
   await expect(value).toBeHidden();
 
-  const local = (await backend(app)).environments.find((e: { name: string }) => e.name === "local");
-  expect(local.variables[0].value).toBe("http://localhost:9090");
-  await expect(await hoverVariable(app, "{{baseUrl}}")).toContainText("http://localhost:9090");
+  const env = async () =>
+    (await backend(app)).environments.find((e: { name: string }) => e.name === "local").variables[0]
+      .value;
+  expect(await env()).toBe("http://localhost:9090");
+  await expect(
+    (await hoverVariable(app, "{{baseUrl}}")).getByRole("textbox", { name: "Value" }),
+  ).toHaveValue("http://localhost:9090");
 
   // Escape cancels without saving.
-  await (await hoverVariable(app, "{{baseUrl}}")).getByRole("button", { name: "Edit" }).click();
+  await value.click();
   await value.fill("typo");
   await value.press("Escape");
   await expect(value).toBeHidden();
-  const after = (await backend(app)).environments.find((e: { name: string }) => e.name === "local");
-  expect(after.variables[0].value).toBe("http://localhost:9090");
+  expect(await env()).toBe("http://localhost:9090");
+
+  // A click elsewhere saves a changed value.
+  await (await hoverVariable(app, "{{baseUrl}}")).getByRole("textbox", { name: "Value" }).click();
+  await value.fill("http://localhost:7070");
+  await app
+    .locator("aside")
+    .first()
+    .click({ position: { x: 10, y: 10 } });
+  await expect(value).toBeHidden();
+  await expect.poll(env).toBe("http://localhost:7070");
 });
 
 test("an undefined variable is added from its hover", async ({ app }) => {
@@ -57,11 +74,9 @@ test("an undefined variable is added from its hover", async ({ app }) => {
   await setUrl(app, "{{baseUrl}}/orders/{{orderId}}");
 
   const hover = await hoverVariable(app, "{{orderId}}");
-  await expect(hover).toContainText("not defined");
-  await hover.getByRole("button", { name: "Add variable" }).click();
   // The active environment comes first; this one belongs to the request.
-  await expect(app.getByRole("radio", { name: "Collection env local" })).toBeChecked();
-  await app.getByRole("radio", { name: "Request" }).click();
+  await expect(hover.getByRole("radio", { name: "Collection env local" })).toBeChecked();
+  await hover.getByRole("radio", { name: "Request" }).click();
   const value = app.getByRole("textbox", { name: "Value" });
   await value.fill("42");
   await value.press("Enter");
@@ -94,7 +109,8 @@ test("the inspector edits, adds and goes to variables", async ({ app }) => {
   await app.getByRole("button", { name: "Variables inspector" }).click();
   const inspector = app.locator("aside", { hasText: "Used in" });
 
-  await inspector.getByRole("button", { name: "Edit baseUrl" }).click();
+  // Clicking the value edits it.
+  await inspector.getByRole("button", { name: "Value of baseUrl, click to edit" }).click();
   const value = inspector.getByRole("textbox", { name: "Value" });
   await value.fill("https://dev.example.com");
   await value.press("Enter");

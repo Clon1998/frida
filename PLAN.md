@@ -974,11 +974,11 @@ accounts (an ARN in another region, a JSON field, two profiles in one environmen
   profiles, global and collection environment) by asking the SDK for credentials only, on environment changes,
   window focus and every 5 minutes. The menu lists each profile with the environments and secrets that use it.
 - [x] Every AWS error toast for an expired session (runner, Get new token, …) has a **Log in** action.
-- [x] Hovering `{{var}}`: **Edit** (plain values) opens a small form at the variable and saves it where it is
-  defined; **Go to** opens that place (request/folder/collection Vars, environment Variables or Secrets) and
+- [x] Hovering `{{var}}` shows plain values in an input right away (Patrick's review): Enter saves, Esc cancels, a
+  click elsewhere saves a change; clicking into it pins the tooltip so moving the mouse away keeps it. **Go to** opens that place (request/folder/collection Vars, environment Variables or Secrets) and
   flashes the row; an undefined variable can be **added** to the active environment, the request, the collection
   or the global environment.
-- [x] The inspector: edit (keychain secrets too, typed hidden), go to, add; shadowed definitions link to their place.
+- [x] The inspector: click a value to edit it (keychain secrets too, typed hidden), go to, add; shadowed definitions link to their place.
 - [x] Saved right away, unless the place has unsaved edits open: then the change joins them. A value kept only on
   this machine stays local; a secret from AWS is not edited here (go to its source).
 

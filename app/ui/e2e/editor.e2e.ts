@@ -74,7 +74,9 @@ test("variables are highlighted, explained on hover and completed with Tab", asy
 
   // Hovering shows the value.
   await urlBar(app).locator(".cm-var-resolved").hover();
-  await expect(app.locator(".cm-var-tooltip")).toContainText("http://localhost:8080");
+  await expect(app.locator(".cm-var-tooltip").getByRole("textbox", { name: "Value" })).toHaveValue(
+    "http://localhost:8080",
+  );
 
   // Feedback #8: Tab accepts the highlighted suggestion.
   await setUrl(app, "{{bas");

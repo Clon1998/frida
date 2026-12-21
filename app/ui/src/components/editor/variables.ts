@@ -21,7 +21,7 @@ import type { AvailableVar, ResolvedVar, VarSource } from "@/bindings";
 import { targetLabel, type VarTarget } from "@/lib/varTargets";
 import { displayValue, sourceLabel, variableAt } from "@/lib/vars";
 import { mountInTooltip } from "./mountInTooltip";
-import { VariableEditForm, VariableHover } from "./VariableTooltip";
+import { VariableHover } from "./VariableTooltip";
 
 /**
  * What the editors know about variables for the request being edited (from the inspector):
@@ -127,57 +127,29 @@ function highlighter(decorator: MatchDecorator) {
   );
 }
 
-/** The open edit tooltip: it stays until saved or cancelled, unlike the hover tooltip. */
-const setEditing = StateEffect.define<Tooltip | null>();
+/**
+ * The hover tooltip once the user clicked into its field: pinned, so it stays until saved or
+ * cancelled. A hover tooltip closes as soon as the mouse leaves it, which would throw away a
+ * half-typed value.
+ */
+const setPinned = StateEffect.define<Tooltip | null>();
 
-const editingField = StateField.define<Tooltip | null>({
+const pinnedField = StateField.define<Tooltip | null>({
   create: () => null,
   update(value, tr) {
-    for (const effect of tr.effects) if (effect.is(setEditing)) return effect.value;
+    for (const effect of tr.effects) if (effect.is(setPinned)) return effect.value;
     // Typing elsewhere in the editor moves the text; the form would point at the wrong place.
     return tr.docChanged ? null : value;
   },
   provide: (field) => showTooltip.from(field),
 });
 
-/** Replaces the hover tooltip with the edit form for `{{name}}` at `pos`. */
-function openEditor(
-  view: EditorView,
-  pos: number,
-  name: string,
-  initial: string,
-  targets: VarTarget[],
-  actions: VariableActions,
-) {
-  const close = () => {
-    view.dispatch({ effects: setEditing.of(null) });
-    view.focus();
-  };
-  const tooltip: Tooltip = {
-    pos,
-    above: true,
-    create: () => {
-      const dom = document.createElement("div");
-      const destroy = mountInTooltip(
-        dom,
-        createElement(VariableEditForm, {
-          name,
-          initial,
-          targets,
-          onSave: (target: VarTarget, value: string) => actions.save(target, name, value),
-          onClose: close,
-        }),
-      );
-      return { dom, destroy };
-    },
-  };
-  view.dispatch({ effects: [closeHoverTooltips, setEditing.of(tooltip)] });
-}
-
 /** Names that are never stored in a layer, so they can't be added to one. */
 const unstorable = (name: string) => name.startsWith("process.env.") || name.startsWith("$");
 
 const tooltip = hoverTooltip((view, pos) => {
+  // While a variable is being edited, hovering another one shows nothing on top of it.
+  if (view.state.field(pinnedField)) return null;
   const line = view.state.doc.lineAt(pos);
   const found = variableAt(line.text, pos - line.from);
   if (!found) return null;
@@ -201,50 +173,71 @@ const tooltip = hoverTooltip((view, pos) => {
     value = "not defined";
   }
 
-  // Go to where it is defined; edit it there unless it is a secret (those are edited in the
-  // inspector or the environment, never shown here). An undefined one can be added.
+  // Editable right in the tooltip where it is defined, except secrets (never shown here; the
+  // inspector or the environment edits those). An undefined one can be added.
   const actions = ctx?.actions;
   const definedIn = used?.source ?? available?.source ?? null;
   const secret = used?.isSecret ?? available?.isSecret ?? false;
   const target = actions?.targetOf(definedIn) ?? null;
-  const pos0 = line.from + found.from;
-  const onGoTo = actions && target ? () => actions.goTo(target, found.name, secret) : undefined;
-  const onEdit =
+  const goTo =
+    actions && target
+      ? { label: targetLabel(target), onClick: () => actions.goTo(target, found.name, secret) }
+      : undefined;
+  const save = (t: VarTarget, v: string) =>
+    actions?.save(t, found.name, v) ?? Promise.resolve(false);
+  const edit =
     actions && target && !secret
-      ? () =>
-          openEditor(
-            view,
-            pos0,
-            found.name,
-            available?.value ?? used?.value ?? "",
-            [target],
-            actions,
-          )
-      : undefined;
-  const onAdd =
-    actions && ctx && !definedIn && !unstorable(found.name)
-      ? () => openEditor(view, pos0, found.name, "", actions.addTargets(), actions)
-      : undefined;
+      ? { initial: available?.value ?? used?.value ?? "", targets: [target], onSave: save }
+      : actions && ctx && !definedIn && !unstorable(found.name)
+        ? { initial: "", targets: actions.addTargets(), onSave: save }
+        : undefined;
+  const from = line.from + found.from;
 
   return {
-    pos: pos0,
+    pos: from,
     end: line.from + found.to,
     above: true,
     create: () => {
       const dom = document.createElement("div");
-      const destroy = mountInTooltip(
+      let pinned = false;
+      const close = () => {
+        view.dispatch({ effects: setPinned.of(null) });
+        view.focus();
+      };
+      // The first click into the form moves this same DOM (and its React state) into a pinned
+      // tooltip. Moving a focused element drops its focus, so it is focused again afterwards.
+      const pin = () => {
+        if (pinned) return;
+        pinned = true;
+        const focused = document.activeElement;
+        const restoreFocus = () => {
+          if (focused instanceof HTMLElement && dom.contains(focused)) focused.focus();
+        };
+        view.dispatch({
+          effects: [
+            closeHoverTooltips,
+            setPinned.of({
+              pos: from,
+              above: true,
+              create: () => ({ dom, mount: restoreFocus, destroy: unmount }),
+            }),
+          ],
+        });
+      };
+      const unmount = mountInTooltip(
         dom,
         createElement(VariableHover, {
           name: found.name,
           value,
           source,
-          goToLabel: target ? targetLabel(target) : undefined,
-          onGoTo,
-          onEdit,
-          onAdd,
+          edit,
+          goTo,
+          onEngage: pin,
+          onClose: close,
         }),
       );
-      return { dom, destroy };
+      // Once pinned, the pinned tooltip owns the React root.
+      return { dom, destroy: () => !pinned && unmount() };
     },
   };
 });
@@ -308,7 +301,7 @@ export function variablesExtension(options: { pathParams?: boolean } = {}): Exte
     highlighter(variableDecorator),
     options.pathParams ? highlighter(pathParamDecorator) : [],
     tooltip,
-    editingField,
+    pinnedField,
     theme,
     // Offered to whichever autocompletion is active (basicSetup's, or the one added for
     // single-line editors).

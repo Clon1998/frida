@@ -136,12 +136,25 @@ function VariableCard({
         />
       ) : (
         <div className="mt-1 flex items-start gap-1">
+          {/* Clicking the value edits it, where that is possible. */}
           <span
             className={cn(
               "flex-1 font-mono break-all",
               !v.resolved && "text-destructive",
               v.masked && revealed === null && "text-muted-foreground",
+              canEdit && "cursor-text rounded-sm hover:bg-accent",
             )}
+            role={canEdit ? "button" : undefined}
+            tabIndex={canEdit ? 0 : undefined}
+            aria-label={canEdit ? `Value of ${v.name}, click to edit` : undefined}
+            title={canEdit && target ? `Click to edit in ${targetLabel(target)}` : undefined}
+            onClick={() => canEdit && target && setEditing([target])}
+            onKeyDown={(e) => {
+              if (canEdit && target && (e.key === "Enter" || e.key === " ")) {
+                e.preventDefault();
+                setEditing([target]);
+              }
+            }}
           >
             {revealed ?? displayValue(v)}
           </span>
